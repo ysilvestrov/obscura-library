@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { AGE_LABELS, AI_LABELS, aiStatement } from '../../src/site/labels.js';
-import { Layout } from '../../src/site/layout.js';
+import { Layout, setAssetVersions } from '../../src/site/layout.js';
 
 const render = (node: unknown) => String(node);
 const footerOf = (html: string) => html.slice(html.indexOf('<footer'), html.indexOf('</footer>') + '</footer>'.length);
 const headerOf = (html: string) => html.slice(html.indexOf('<header'), html.indexOf('</header>') + '</header>'.length);
 const WRITTEN_IN = '<a href="https://obscurawriter.com">Написано в Obscura</a>';
+
+// Made-up versions: the real ones are the files' hashes, pinned in static.test.ts.
+setAssetVersions({ 'site.css': 'aaaaaaaaaaaa', 'favicon.svg': 'bbbbbbbbbbbb' });
 
 describe('Layout', () => {
   const page = render(
@@ -19,10 +22,11 @@ describe('Layout', () => {
     expect(page).not.toContain('<b>x</b>');
   });
 
-  it('declares Ukrainian and links the stylesheet and icon from /static', () => {
+  it('declares Ukrainian and links the stylesheet and icon from /static with their versions', () => {
     expect(page).toContain('<html lang="uk">');
-    expect(page).toContain('<link rel="stylesheet" href="/static/site.css"/>');
-    expect(page).toContain('<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"/>');
+    expect(page).toContain('<link rel="stylesheet" href="/static/site.css?v=aaaaaaaaaaaa"/>');
+    expect(page).toContain('<link rel="icon" href="/static/favicon.svg?v=bbbbbbbbbbbb" type="image/svg+xml"/>');
+    expect(headerOf(page)).toContain('<img src="/static/favicon.svg?v=bbbbbbbbbbbb" alt="" width="32" height="32"/>');
   });
 
   it('has exactly one «Написано в Obscura» link in the footer', () => {

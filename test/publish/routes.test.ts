@@ -13,6 +13,7 @@ import { referencedFiles } from '../../src/storage/books.js';
 import { openDb } from '../../src/storage/db.js';
 import { FileStore } from '../../src/storage/files.js';
 import type { Manifest } from '../../src/storage/manifest-types.js';
+import { REPO_PUBLIC } from '../site/app.js';
 import { makeManifest } from '../fixtures/manifest.js';
 
 const TOKEN = 'ab'.repeat(32);
@@ -94,7 +95,7 @@ beforeEach(() => {
     PUBLIC_BASE_URL: 'https://obscurabooks.com',
   });
   const log = pino({ base: null, timestamp: false }, { write: (s: string) => void lines.push(s) });
-  build = (store) => createApp({ config, db, files: store, log, now: () => new Date(clock) });
+  build = (store) => createApp({ config, db, files: store, log, now: () => new Date(clock), publicDir: REPO_PUBLIC });
   app = build(files);
 });
 

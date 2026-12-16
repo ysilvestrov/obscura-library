@@ -109,7 +109,8 @@ describe('end to end: three published books', () => {
     });
     // The walk covered every link kind: navigation, lists, books, readers, files, covers, static
     // (a set: the order of hashes in the file names is not the point).
-    expect(new Set(hrefs)).toEqual(new Set([
+    // The static files' versions are pinned in static.test.ts; here only their shape counts.
+    expect(new Set(hrefs.map((h) => h.replace(/\?v=[0-9a-f]{12}$/, '?v=<hash>')))).toEqual(new Set([
       '/',
       '/about',
       '/authors',
@@ -138,8 +139,8 @@ describe('end to end: three published books', () => {
       '/genres/thriller',
       '/series',
       '/series/lisy',
-      '/static/favicon.svg',
-      '/static/site.css',
+      '/static/favicon.svg?v=<hash>',
+      '/static/site.css?v=<hash>',
     ]));
 
     // 3. After DELETE, the 0+ book's page, reader and file are gone.

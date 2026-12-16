@@ -6,3 +6,4 @@ deploy/** text eol=lf
 scripts/** text eol=lf
 tests/*.py text eol=lf
 public/favicon.svg -text
+public/site.css text eol=lf

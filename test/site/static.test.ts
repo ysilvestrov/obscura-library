@@ -10,11 +10,11 @@ const { app, close } = siteApp();
 afterAll(close);
 
 describe('GET /static/:name', () => {
-  it('serves site.css with a day of public cache', async () => {
+  it('serves site.css with a year of immutable public cache', async () => {
     const res = await app.request('/static/site.css');
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('text/css; charset=utf-8');
-    expect(res.headers.get('cache-control')).toBe('public, max-age=86400');
+    expect(res.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(await res.text()).toBe(fs.readFileSync(path.join(REPO_PUBLIC, 'site.css'), 'utf8'));
   });
@@ -23,10 +23,25 @@ describe('GET /static/:name', () => {
     const res = await app.request('/static/favicon.svg');
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('image/svg+xml');
-    expect(res.headers.get('cache-control')).toBe('public, max-age=86400');
+    expect(res.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(
       new Uint8Array(fs.readFileSync(path.join(REPO_PUBLIC, 'favicon.svg'))),
     );
+  });
+
+  // The one pin of the static files' versions: the first 12 hex of the sha256 of the
+  // committed bytes, computed once outside the code (sha256sum public/site.css
+  // public/favicon.svg). A change to site.css changes this test and only this test.
+  it('pages link the static files by the hash of their bytes', async () => {
+    const html = await (await app.request('/about')).text();
+    expect(html).toContain('<link rel="stylesheet" href="/static/site.css?v=457ad850ee22"/>');
+    expect(html).toContain('<link rel="icon" href="/static/favicon.svg?v=81c61d07076a" type="image/svg+xml"/>');
+  });
+
+  it('a versioned address serves the same bytes', async () => {
+    const res = await app.request('/static/site.css?v=000000000000');
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe(fs.readFileSync(path.join(REPO_PUBLIC, 'site.css'), 'utf8'));
   });
 
   it.each([
