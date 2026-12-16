@@ -10,11 +10,11 @@ const { app, close } = siteApp();
 afterAll(close);
 
 describe('GET /static/:name', () => {
-  it('serves site.css with a year of immutable public cache', async () => {
+  it('serves site.css without a version as public but revalidated', async () => {
     const res = await app.request('/static/site.css');
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('text/css; charset=utf-8');
-    expect(res.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    expect(res.headers.get('cache-control')).toBe('public, no-cache');
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(await res.text()).toBe(fs.readFileSync(path.join(REPO_PUBLIC, 'site.css'), 'utf8'));
   });
@@ -23,7 +23,7 @@ describe('GET /static/:name', () => {
     const res = await app.request('/static/favicon.svg');
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('image/svg+xml');
-    expect(res.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    expect(res.headers.get('cache-control')).toBe('public, no-cache');
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(
       new Uint8Array(fs.readFileSync(path.join(REPO_PUBLIC, 'favicon.svg'))),
     );
@@ -36,11 +36,20 @@ describe('GET /static/:name', () => {
     const html = await (await app.request('/about')).text();
     expect(html).toContain('<link rel="stylesheet" href="/static/site.css?v=457ad850ee22"/>');
     expect(html).toContain('<link rel="icon" href="/static/favicon.svg?v=81c61d07076a" type="image/svg+xml"/>');
+    const css = await app.request('/static/site.css?v=457ad850ee22');
+    expect(css.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    expect(await css.text()).toBe(fs.readFileSync(path.join(REPO_PUBLIC, 'site.css'), 'utf8'));
+    const icon = await app.request('/static/favicon.svg?v=81c61d07076a');
+    await icon.arrayBuffer();
+    expect(icon.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
   });
 
-  it('a versioned address serves the same bytes', async () => {
+  // An old page asking for an old version gets today's bytes, which must not be cached for
+  // a year under the old hash.
+  it('a stale version serves the same bytes, revalidated', async () => {
     const res = await app.request('/static/site.css?v=000000000000');
     expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('public, no-cache');
     expect(await res.text()).toBe(fs.readFileSync(path.join(REPO_PUBLIC, 'site.css'), 'utf8'));
   });
 

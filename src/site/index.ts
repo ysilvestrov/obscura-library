@@ -28,12 +28,16 @@ const STATIC_TYPES: Readonly<Record<keyof AssetVersions, string>> = {
 };
 
 // Pages link each file as /static/<name>?v=<first 12 hex of its sha256>, so a changed file
-// gets a new address and any one address can be cached for a year.
-const STATIC_CACHE = 'public, max-age=31536000, immutable';
+// gets a new address and that address can be cached for a year. Any other address of the
+// file (no v, or the v of another release) gets today's bytes revalidated, so they never sit
+// in a cache under a hash they do not have.
+const VERSIONED_CACHE = 'public, max-age=31536000, immutable';
+const UNVERSIONED_CACHE = 'public, no-cache';
 
 interface StaticFile {
   type: string;
   bytes: Uint8Array<ArrayBuffer>;
+  version: string;
 }
 
 // Reads each static file once, at startup: the bytes served are the bytes hashed.
@@ -41,8 +45,9 @@ function loadStatic(publicDir: string): { files: ReadonlyMap<string, StaticFile>
   const files = new Map<string, StaticFile>();
   const version = (name: keyof AssetVersions) => {
     const bytes = new Uint8Array(readFileSync(path.join(publicDir, name)));
-    files.set(name, { type: STATIC_TYPES[name], bytes });
-    return createHash('sha256').update(bytes).digest('hex').slice(0, 12);
+    const v = createHash('sha256').update(bytes).digest('hex').slice(0, 12);
+    files.set(name, { type: STATIC_TYPES[name], bytes, version: v });
+    return v;
   };
   return { versions: { 'site.css': version('site.css'), 'favicon.svg': version('favicon.svg') }, files };
 }
@@ -56,7 +61,8 @@ export function registerSite(app: Hono, deps: AppDeps): void {
   app.get('/static/:name', (c) => {
     const file = statics.files.get(c.req.param('name'));
     if (file === undefined) return renderNotFound(c);
-    return c.body(file.bytes, 200, { 'Content-Type': file.type, 'Cache-Control': STATIC_CACHE });
+    const cache = c.req.query('v') === file.version ? VERSIONED_CACHE : UNVERSIONED_CACHE;
+    return c.body(file.bytes, 200, { 'Content-Type': file.type, 'Cache-Control': cache });
   });
 
   app.get('/about', (c) => renderPage(c, AboutPage({ contactEmail: deps.config.contactEmail })));
