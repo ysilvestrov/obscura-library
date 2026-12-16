@@ -4,7 +4,7 @@ import type { Config } from './config.js';
 
 export interface AppDeps {
   config: Config;
-  db: DatabaseSync | null;
+  db: DatabaseSync;
   now(): Date;
 }
 
