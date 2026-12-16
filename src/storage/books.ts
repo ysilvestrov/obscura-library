@@ -27,7 +27,7 @@ export function authorSlug(name: string): string {
       wordStart = false;
       continue;
     }
-    const latin = ch.normalize('NFD').replace(/[̀-ͯ]/g, '');
+    const latin = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     if (/^[a-z0-9]$/.test(latin)) {
       out += latin;
       wordStart = false;
@@ -70,9 +70,8 @@ function deleteRows(db: DatabaseSync, editionId: string): void {
   db.prepare('delete from search where edition_id = ?').run(editionId);
 }
 
-function deleteOrphanAuthors(db: DatabaseSync): void {
-  db.exec('delete from authors where id not in (select author_id from book_authors)');
-}
+// Author rows are never deleted, even without books: a slug, once given, stays with
+// its author (stable author URLs). The site lists only authors with at least one book.
 
 /**
  * Replaces every row of a book in one transaction (PUBLISH-001). `published_at` is
@@ -122,7 +121,6 @@ export function replaceBook(
 
     const addAuthor = db.prepare('insert into book_authors (edition_id, position, author_id) values (?, ?, ?)');
     m.authors.forEach((a, i) => addAuthor.run(editionId, i + 1, authorId(db, a.display_name)));
-    deleteOrphanAuthors(db);
 
     const addGenre = db.prepare('insert into book_genres (edition_id, code, label_uk, label_en) values (?, ?, ?, ?)');
     for (const g of m.genres) addGenre.run(editionId, g.code, g.label_uk, g.label_en);
@@ -137,7 +135,7 @@ export function replaceBook(
       for (const section of part.sections) {
         position += 1;
         addSection.run(editionId, p + 1, part.title ?? null, position, section.title, JSON.stringify(section.paragraphs));
-        bodies.push(section.paragraphs.map((para) => para.map((run) => run.text).join(' ')).join('\n'));
+        bodies.push(section.paragraphs.map((para) => para.map((run) => run.text).join('')).join('\n'));
       }
     });
 
@@ -159,7 +157,6 @@ export function deleteBook(db: DatabaseSync, editionId: string): boolean {
   return inTransaction(db, () => {
     deleteRows(db, editionId);
     const r = db.prepare('delete from books where edition_id = ?').run(editionId);
-    deleteOrphanAuthors(db);
     return Number(r.changes) > 0;
   });
 }

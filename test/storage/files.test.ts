@@ -4,6 +4,13 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FileStore } from '../../src/storage/files.js';
 
+// Points the final name into a directory that does not exist, so rename fails.
+class UnrenamableStore extends FileStore {
+  override path(): string {
+    return path.join(this.dir, 'missing', 'target.pdf');
+  }
+}
+
 const A = 'a'.repeat(64);
 const B = 'b'.repeat(64);
 const C = 'c'.repeat(64);
@@ -46,6 +53,12 @@ describe('FileStore', () => {
     await store.put(new Uint8Array([1]), C, 'png');
     await store.put(new Uint8Array([2]), C, 'png');
     expect([...fs.readFileSync(path.join(dir, `${C}.png`))]).toEqual([1]);
+  });
+
+  it('removes the .tmp file when the rename fails', async () => {
+    const store = new UnrenamableStore(dir);
+    await expect(store.put(new Uint8Array([1, 2, 3]), C, 'pdf')).rejects.toThrow('ENOENT');
+    expect(fs.readdirSync(dir)).toEqual([]);
   });
 
   it('rejects a name that is not a sha256', async () => {

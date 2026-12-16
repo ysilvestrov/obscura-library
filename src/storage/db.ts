@@ -3,8 +3,8 @@ import { DatabaseSync } from 'node:sqlite';
 // SERVER-001. Migrations only go forward and stay compatible (add columns and
 // tables, never drop or rename), so a previous release still runs on a database a
 // later release has migrated: rollback does not clean data.
-export const SCHEMA_VERSION = 1;
-
+// No CHECK constraints: SQLite cannot widen one additively, so values are validated
+// by the manifest schema before they reach the database.
 const MIGRATIONS: readonly { version: number; sql: string }[] = [
   {
     version: 1,
@@ -16,12 +16,12 @@ const MIGRATIONS: readonly { version: number; sql: string }[] = [
         title text not null,
         language text not null,
         annotation text not null,
-        age_rating text not null check (age_rating in ('0+', '16+', '18+')),
+        age_rating text not null,
         ai_involvement text not null,
         cycle_title text,
         cycle_number integer,
         cover_sha text not null,
-        cover_ext text not null check (cover_ext in ('jpg', 'png')),
+        cover_ext text not null,
         epub_sha text not null,
         pdf_sha text not null,
         word_count integer not null,
@@ -72,11 +72,13 @@ const MIGRATIONS: readonly { version: number; sql: string }[] = [
   },
 ];
 
+export const SCHEMA_VERSION: number = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
+
 export function openDb(path: string): DatabaseSync {
   const db = new DatabaseSync(path);
+  db.exec('pragma busy_timeout = 5000');
   db.exec('pragma journal_mode = wal');
   db.exec('pragma foreign_keys = on');
-  db.exec('pragma busy_timeout = 5000');
   db.exec('create table if not exists schema_migrations (version integer primary key, applied_at text)');
   migrate(db);
   return db;

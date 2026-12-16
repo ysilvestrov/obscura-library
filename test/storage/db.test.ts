@@ -27,14 +27,20 @@ afterEach(() => {
 
 const plain = (rows: Record<string, unknown>[]) => rows.map((r) => ({ ...r }));
 
+const count = (db: DatabaseSync) => Number(db.prepare('select count(*) as n from schema_migrations').get()?.n);
+
 describe('openDb', () => {
-  it('pins the schema version', () => {
+  // The single pin of the migration list: it grows with each migration.
+  it('records exactly the migrations of this release on a new database', () => {
+    const db = openTracked(file);
+    expect(plain(db.prepare('select version from schema_migrations order by version').all())).toEqual([
+      { version: 1 },
+    ]);
     expect(SCHEMA_VERSION).toBe(1);
   });
 
-  it('applies migration 1 to a new database in WAL mode with foreign keys and busy timeout', () => {
+  it('uses WAL, foreign keys and a 5 s busy timeout', () => {
     const db = openTracked(file);
-    expect(plain(db.prepare('select version from schema_migrations').all())).toEqual([{ version: 1 }]);
     expect({ ...db.prepare('pragma journal_mode').get() }).toEqual({ journal_mode: 'wal' });
     expect({ ...db.prepare('pragma foreign_keys').get() }).toEqual({ foreign_keys: 1 });
     expect({ ...db.prepare('pragma busy_timeout').get() }).toEqual({ timeout: 5000 });
@@ -43,24 +49,20 @@ describe('openDb', () => {
   it('creates the tables of the spec', () => {
     const db = openTracked(file);
     const names = db
-      .prepare("select name from sqlite_master where type = 'table' and name not like 'search_%' order by name")
+      .prepare(
+        `select name from sqlite_master where type = 'table' and name in
+           ('books', 'authors', 'book_authors', 'book_genres', 'sections', 'search') order by name`,
+      )
       .all()
       .map((r) => r.name);
-    expect(names).toEqual([
-      'authors',
-      'book_authors',
-      'book_genres',
-      'books',
-      'schema_migrations',
-      'search',
-      'sections',
-    ]);
+    expect(names).toEqual(['authors', 'book_authors', 'book_genres', 'books', 'search', 'sections']);
   });
 
   it('does not add migration rows when reopened', () => {
-    openDb(file).close();
-    const db = openTracked(file);
-    expect(plain(db.prepare('select version from schema_migrations').all())).toEqual([{ version: 1 }]);
+    const first = openDb(file);
+    const before = count(first);
+    first.close();
+    expect(count(openTracked(file))).toBe(before);
   });
 
   it('opens a database migrated forward by a later release (Focus 5)', () => {
@@ -74,13 +76,14 @@ describe('openDb', () => {
       .run();
     first.exec('alter table books add column extra text');
     first.prepare("insert into schema_migrations (version, applied_at) values (999, 'later')").run();
+    const before = count(first);
     first.close();
 
     const db = openTracked(file);
     expect(plain(db.prepare('select edition_id from books').all())).toEqual([{ edition_id: 'e1' }]);
-    expect(plain(db.prepare('select version from schema_migrations order by version').all())).toEqual([
-      { version: 1 },
-      { version: 999 },
+    expect(count(db)).toBe(before);
+    expect(plain(db.prepare('select applied_at from schema_migrations where version = 999').all())).toEqual([
+      { applied_at: 'later' },
     ]);
   });
 });

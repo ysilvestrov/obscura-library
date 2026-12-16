@@ -5,7 +5,6 @@ import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { authorSlug, deleteBook, referencedFiles, replaceBook } from '../../src/storage/books.js';
 import { openDb } from '../../src/storage/db.js';
-import type { AgeRating } from '../../src/storage/manifest-types.js';
 import { COVER_SHA, EPUB_SHA, PDF_SHA, makeManifest } from '../fixtures/manifest.js';
 
 const ID1 = '0b7e2a52-6f0e-4a8e-9d0c-1f2a3b4c5d6e';
@@ -191,6 +190,21 @@ describe('replaceBook', () => {
     expect(rows("select edition_id from search where search match 'відьм*'")).toEqual([{ edition_id: ID1 }]);
   });
 
+  it('finds a word split across formatting runs', () => {
+    const m = makeManifest({
+      parts: [
+        {
+          sections: [
+            { title: 'Один', paragraphs: [[{ text: 'Прийшла ' }, { text: 'від' }, { text: 'ьма', bold: true }]] },
+          ],
+        },
+      ],
+    });
+    replaceBook(db, ID1, m, 'pkg1', 'jpg', T1);
+    expect(rows('select body from search')).toEqual([{ body: 'Прийшла відьма' }]);
+    expect(rows("select edition_id from search where search match 'відьм*'")).toEqual([{ edition_id: ID1 }]);
+  });
+
   it('indexes title, annotation, authors and body', () => {
     replaceBook(db, ID1, makeManifest(), 'pkg1', 'jpg', T1);
     expect(rows('select title, annotation, authors, body from search')).toEqual([
@@ -198,7 +212,7 @@ describe('replaceBook', () => {
         title: 'Нічний ліс',
         annotation: 'Історія про місто біля лісу.',
         authors: 'Олена Щербань\nАндрій Їжакевич',
-        body: 'Був  вечір\nЙшов дощ.\nСвітло згасло.\nПрийшла  відьма\nКінець.',
+        body: 'Був вечір\nЙшов дощ.\nСвітло згасло.\nПрийшла відьма\nКінець.',
       },
     ]);
   });
@@ -231,8 +245,9 @@ describe('replaceBook', () => {
 
   it('leaves the previous version intact when the transaction fails', () => {
     replaceBook(db, ID1, makeManifest(), 'pkg1', 'jpg', T1);
-    const bad = makeManifest({ title: 'Інша', age_rating: '21+' as AgeRating });
-    expect(() => replaceBook(db, ID1, bad, 'pkg2', 'jpg', T2)).toThrow('CHECK constraint failed');
+    const genre = { code: 'thriller', label_uk: 'Трилер', label_en: 'Thriller' };
+    const bad = makeManifest({ title: 'Інша', genres: [genre, genre] });
+    expect(() => replaceBook(db, ID1, bad, 'pkg2', 'jpg', T2)).toThrow('UNIQUE constraint failed');
     expect(rows('select title, package_sha256, updated_at from books')).toEqual([
       { title: 'Нічний ліс', package_sha256: 'pkg1', updated_at: '2026-12-01T10:00:00.000Z' },
     ]);
@@ -250,17 +265,32 @@ describe('deleteBook', () => {
     expect(rows('select count(*) as n from book_authors')).toEqual([{ n: 0 }]);
     expect(rows('select count(*) as n from book_genres')).toEqual([{ n: 0 }]);
     expect(rows('select count(*) as n from search')).toEqual([{ n: 0 }]);
-    expect(rows('select count(*) as n from authors')).toEqual([{ n: 0 }]);
     expect(deleteBook(db, ID1)).toBe(false);
   });
 
-  it('keeps the rows and authors of another book', () => {
+  it('keeps author rows and their slugs after the last book is deleted', () => {
+    replaceBook(db, ID1, makeManifest(), 'pkg1', 'jpg', T1);
+    deleteBook(db, ID1);
+    expect(rows('select display_name, slug from authors order by id')).toEqual([
+      { display_name: 'Олена Щербань', slug: 'olena-shcherban' },
+      { display_name: 'Андрій Їжакевич', slug: 'andrii-yizhakevych' },
+    ]);
+    replaceBook(db, ID2, makeManifest({ authors: [{ display_name: 'Андрій Їжакевич' }] }), 'pkg2', 'jpg', T2);
+    expect(
+      rows('select a.slug from book_authors ba join authors a on a.id = ba.author_id where ba.edition_id = ?', ID2),
+    ).toEqual([{ slug: 'andrii-yizhakevych' }]);
+    expect(rows('select count(*) as n from authors')).toEqual([{ n: 2 }]);
+  });
+
+  it('keeps the rows of another book', () => {
     replaceBook(db, ID1, makeManifest(), 'pkg1', 'jpg', T1);
     replaceBook(db, ID2, makeManifest({ authors: [{ display_name: 'Олена Щербань' }] }), 'pkg2', 'jpg', T1);
     deleteBook(db, ID1);
     expect(rows('select edition_id from books')).toEqual([{ edition_id: ID2 }]);
     expect(rows('select count(*) as n from sections')).toEqual([{ n: 4 }]);
-    expect(rows('select display_name from authors')).toEqual([{ display_name: 'Олена Щербань' }]);
+    expect(
+      rows('select a.display_name from book_authors ba join authors a on a.id = ba.author_id order by ba.position'),
+    ).toEqual([{ display_name: 'Олена Щербань' }]);
     expect(rows("select edition_id from search where search match 'відьм*'")).toEqual([{ edition_id: ID2 }]);
   });
 
