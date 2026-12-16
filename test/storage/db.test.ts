@@ -35,8 +35,9 @@ describe('openDb', () => {
     const db = openTracked(file);
     expect(plain(db.prepare('select version from schema_migrations order by version').all())).toEqual([
       { version: 1 },
+      { version: 2 },
     ]);
-    expect(SCHEMA_VERSION).toBe(1);
+    expect(SCHEMA_VERSION).toBe(2);
   });
 
   it('uses WAL, foreign keys and a 5 s busy timeout', () => {

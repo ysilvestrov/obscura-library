@@ -59,6 +59,16 @@ sudo nano /etc/obscura-library/runtime.env
   Сервер не стартує, поки будь-яке з двох значень починається з `REPLACE_WITH` (шаблонне) або
   коротше за 32 символи, тож незмінений шаблон проявиться збоєм запуску в журналі сервісу.
   `PUBLISH_TOKEN` той самий, що вводиш в Obscura для публікації.
+- `CONTACT_EMAIL` — необов'язково: адреса для контакту на сторінці «Про сайт». Без неї рядка
+  контакту немає; значення, що не є адресою e-mail, сервер не приймає й не стартує.
+
+**Крок після злиття сайту (PR 2б):** встав `CONTACT_EMAIL` у `runtime.env`, інакше на «Про сайт»
+не буде контакту. Сервер читає env лише під час старту, тож після правки:
+
+```sh
+sudo systemctl restart obscura-library.service
+curl -s https://obscurabooks.com/about | grep mailto:
+```
 
 `/etc/obscura-library/deploy.env` (деплоєр):
 

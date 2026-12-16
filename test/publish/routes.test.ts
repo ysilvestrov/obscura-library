@@ -13,6 +13,7 @@ import { referencedFiles } from '../../src/storage/books.js';
 import { openDb } from '../../src/storage/db.js';
 import { FileStore } from '../../src/storage/files.js';
 import type { Manifest } from '../../src/storage/manifest-types.js';
+import { REPO_PUBLIC } from '../site/app.js';
 import { makeManifest } from '../fixtures/manifest.js';
 
 const TOKEN = 'ab'.repeat(32);
@@ -94,7 +95,7 @@ beforeEach(() => {
     PUBLIC_BASE_URL: 'https://obscurabooks.com',
   });
   const log = pino({ base: null, timestamp: false }, { write: (s: string) => void lines.push(s) });
-  build = (store) => createApp({ config, db, files: store, log, now: () => new Date(clock) });
+  build = (store) => createApp({ config, db, files: store, log, now: () => new Date(clock), publicDir: REPO_PUBLIC });
   app = build(files);
 });
 
@@ -276,6 +277,15 @@ describe('PUT /api/books/:id', () => {
     expect(await res.json()).toEqual({
       error: 'manifest',
       issues: [{ path: ['genres', 1, 'code'], message: 'duplicate genre code' }],
+    });
+  });
+
+  it.each([['.'], ['..']])('rejects the genre code %s with 400 manifest', async (code) => {
+    const res = await put(pkg({ overrides: { genres: [{ code, label_uk: 'Ж', label_en: 'G' }] } }).form);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: 'manifest',
+      issues: [{ path: ['genres', 0, 'code'], message: 'genre code cannot be . or ..' }],
     });
   });
 

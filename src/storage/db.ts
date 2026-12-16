@@ -70,6 +70,19 @@ const MIGRATIONS: readonly { version: number; sql: string }[] = [
       );
     `,
   },
+  {
+    // Series (amendment 2026-12-16). Additive only: the previous release ignores both and
+    // leaves them stale when it writes; syncSeries at startup realigns them with books.
+    version: 2,
+    sql: `
+      alter table books add column cycle_slug text;
+      create index books_cycle_slug on books (cycle_slug);
+      create virtual table series_search using fts5 (
+        cycle_title, edition_id unindexed,
+        tokenize = 'unicode61 remove_diacritics 2'
+      );
+    `,
+  },
 ];
 
 export const SCHEMA_VERSION: number = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
@@ -84,9 +97,21 @@ export function openDb(path: string): DatabaseSync {
   return db;
 }
 
-function migrate(db: DatabaseSync): void {
+/** Runs fn in one `begin immediate` transaction, rolled back if fn throws. */
+export function inTransaction<T>(db: DatabaseSync, fn: () => T): T {
   db.exec('begin immediate');
   try {
+    const result = fn();
+    db.exec('commit');
+    return result;
+  } catch (err) {
+    db.exec('rollback');
+    throw err;
+  }
+}
+
+function migrate(db: DatabaseSync): void {
+  inTransaction(db, () => {
     const row = db.prepare('select max(version) as v from schema_migrations').get();
     const current = typeof row?.v === 'number' ? row.v : 0;
     const record = db.prepare('insert into schema_migrations (version, applied_at) values (?, ?)');
@@ -95,9 +120,5 @@ function migrate(db: DatabaseSync): void {
       db.exec(m.sql);
       record.run(m.version, new Date().toISOString());
     }
-    db.exec('commit');
-  } catch (err) {
-    db.exec('rollback');
-    throw err;
-  }
+  });
 }

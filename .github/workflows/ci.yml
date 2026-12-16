@@ -82,6 +82,8 @@ jobs:
           ' "$extracted" "$GITHUB_SHA"
           (cd "$extracted" && node -e "new (require('node:sqlite').DatabaseSync)(':memory:').exec(\"create virtual table t using fts5(x)\")")
           test -f "$extracted/dist/index.js"
+          test -f "$extracted/dist/public/site.css"
+          test -f "$extracted/dist/public/favicon.svg"
   package:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [test, typecheck, build]

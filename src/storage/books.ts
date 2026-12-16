@@ -1,42 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { inTransaction } from './db.js';
 import type { Manifest } from './manifest-types.js';
+import { seriesOf } from './series.js';
+import { transliterate } from './slug.js';
 
 export type CoverExt = 'jpg' | 'png';
 
-// Ukrainian → Latin, Cabinet of Ministers Resolution No. 55 (2010). The second form
-// is used at the start of a word.
-const KMU: Record<string, readonly [string, string?]> = {
-  а: ['a'], б: ['b'], в: ['v'], г: ['h'], ґ: ['g'], д: ['d'], е: ['e'], є: ['ie', 'ye'],
-  ж: ['zh'], з: ['z'], и: ['y'], і: ['i'], ї: ['i', 'yi'], й: ['i', 'y'], к: ['k'], л: ['l'],
-  м: ['m'], н: ['n'], о: ['o'], п: ['p'], р: ['r'], с: ['s'], т: ['t'], у: ['u'], ф: ['f'],
-  х: ['kh'], ц: ['ts'], ч: ['ch'], ш: ['sh'], щ: ['shch'], ь: [''], ю: ['iu', 'yu'], я: ['ia', 'ya'],
-};
-const APOSTROPHES = new Set(["'", '’', 'ʼ', '`']);
-
 /** Lower-case slug of a display name: KMU-2010 transliteration, words joined by "-". */
 export function authorSlug(name: string): string {
-  const s = name.toLowerCase();
-  let out = '';
-  let wordStart = true;
-  for (let i = 0; i < s.length; i++) {
-    const ch = s.charAt(i);
-    if (APOSTROPHES.has(ch)) continue;
-    const kmu = KMU[ch];
-    if (kmu) {
-      out += ch === 'г' && s.charAt(i - 1) === 'з' ? 'gh' : wordStart ? (kmu[1] ?? kmu[0]) : kmu[0];
-      wordStart = false;
-      continue;
-    }
-    const latin = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    if (/^[a-z0-9]$/.test(latin)) {
-      out += latin;
-      wordStart = false;
-      continue;
-    }
-    out += '-';
-    wordStart = true;
-  }
-  const slug = out.replace(/-+/g, '-').replace(/^-|-$/g, '');
+  const slug = transliterate(name);
   return slug === '' ? 'author' : slug;
 }
 
@@ -51,23 +23,12 @@ function authorId(db: DatabaseSync, displayName: string): number {
   return Number(r.lastInsertRowid);
 }
 
-function inTransaction<T>(db: DatabaseSync, fn: () => T): T {
-  db.exec('begin immediate');
-  try {
-    const result = fn();
-    db.exec('commit');
-    return result;
-  } catch (err) {
-    db.exec('rollback');
-    throw err;
-  }
-}
-
 function deleteRows(db: DatabaseSync, editionId: string): void {
   db.prepare('delete from sections where edition_id = ?').run(editionId);
   db.prepare('delete from book_authors where edition_id = ?').run(editionId);
   db.prepare('delete from book_genres where edition_id = ?').run(editionId);
   db.prepare('delete from search where edition_id = ?').run(editionId);
+  db.prepare('delete from series_search where edition_id = ?').run(editionId);
 }
 
 // Author rows are never deleted, even without books: a slug, once given, stays with
@@ -86,17 +47,19 @@ export function replaceBook(
   now: Date,
 ): { publishedAt: string; updatedAt: string } {
   const updatedAt = now.toISOString();
+  const series = seriesOf(m.cycle_title);
   return inTransaction(db, () => {
     deleteRows(db, editionId);
     db.prepare(
       `insert into books (edition_id, publisher_id, state, title, language, annotation, age_rating,
-         ai_involvement, cycle_title, cycle_number, cover_sha, cover_ext, epub_sha, pdf_sha, word_count,
+         ai_involvement, cycle_title, cycle_number, cycle_slug, cover_sha, cover_ext, epub_sha, pdf_sha, word_count,
          published_at, updated_at, package_sha256)
-       values (?, 'owner', 'published', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       values (?, 'owner', 'published', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        on conflict (edition_id) do update set
          title = excluded.title, language = excluded.language, annotation = excluded.annotation,
          age_rating = excluded.age_rating, ai_involvement = excluded.ai_involvement,
          cycle_title = excluded.cycle_title, cycle_number = excluded.cycle_number,
+         cycle_slug = excluded.cycle_slug,
          cover_sha = excluded.cover_sha, cover_ext = excluded.cover_ext, epub_sha = excluded.epub_sha,
          pdf_sha = excluded.pdf_sha, word_count = excluded.word_count, updated_at = excluded.updated_at,
          package_sha256 = excluded.package_sha256`,
@@ -107,8 +70,10 @@ export function replaceBook(
       m.annotation,
       m.age_rating,
       m.ai_involvement,
-      m.cycle_title ?? null,
+      // Stored trimmed, like the series title; a blank one stays blank (no series).
+      m.cycle_title === undefined ? null : m.cycle_title.trim(),
       m.cycle_number ?? null,
+      series?.slug ?? null,
       m.files.cover.sha256,
       coverExt,
       m.files.epub.sha256,
@@ -146,6 +111,10 @@ export function replaceBook(
       bodies.join('\n'),
       editionId,
     );
+
+    if (series !== null) {
+      db.prepare('insert into series_search (cycle_title, edition_id) values (?, ?)').run(series.title, editionId);
+    }
 
     const row = db.prepare('select published_at from books where edition_id = ?').get(editionId);
     return { publishedAt: String(row?.published_at), updatedAt };
