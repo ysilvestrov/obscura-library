@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import pino from 'pino';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
@@ -569,6 +570,18 @@ describe('unexpected error', () => {
     expect(await res.json()).toEqual({ error: 'internal' });
     expect(rows('select edition_id from books')).toEqual([]);
     expect(lines.map((l) => JSON.parse(l))).toEqual([{ level: 50, event: 'request_failed', error: 'put boom' }]);
+  });
+});
+
+describe('http exception', () => {
+  it('keeps the status and response of an HTTPException and logs nothing', async () => {
+    app.get('/teapot', () => {
+      throw new HTTPException(418, { message: 'teapot' });
+    });
+    const res = await app.request('/teapot');
+    expect(res.status).toBe(418);
+    expect(await res.text()).toBe('teapot');
+    expect(lines).toEqual([]);
   });
 });
 

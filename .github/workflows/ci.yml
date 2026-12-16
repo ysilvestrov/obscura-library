@@ -19,7 +19,8 @@ jobs:
       - run: npm test
       - run: python3 -m unittest discover -s tests -p '*_test.py'
       - run: bash -n deploy/bootstrap.sh && bash -n deploy/control-helper.sh
-      - run: sudo visudo -cf deploy/sudoers
+      # Check the file as bootstrap installs it (root:root 0440), not the checkout copy.
+      - run: sudo install -m 0440 -o root -g root deploy/sudoers "$RUNNER_TEMP/sudoers" && sudo visudo -cf "$RUNNER_TEMP/sudoers"
       # setup-node installs in the runner tool cache; the host uses /usr/bin/node.
       - name: Match host Node path for unit validation
         run: test -e /usr/bin/node || sudo ln -s "$(command -v node)" /usr/bin/node
