@@ -93,6 +93,7 @@ Node 24 (системний), TypeScript, мінімум залежностей:
 
 Перенесення searchfloor-opds:
 - CI на `main`: перевірки `test`, `typecheck`, `build`, `package`, потім артефакт `obscura-library-release-<sha>`;
+- CI на кожному PR і на `main`: завдання `release-check` пакує реліз так само, як `package`, і проходить кроки деплоєра (обгортка, sha256, безпечне розпакування, `release.json`, FTS5) без вивантаження артефакту; `test` перевіряє `deploy/sudoers` через `visudo -c`;
 - користувачі `obscura-library` (рантайм) і `obscura-library-deploy` (деплоєр);
 - `/opt/obscura-library/releases/<sha>` і симлінк `current`;
 - `/etc/obscura-library/{runtime,deploy}.env` з mode 0600;
