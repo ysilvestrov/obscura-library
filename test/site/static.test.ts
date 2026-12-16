@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -48,9 +49,12 @@ describe('publicDirFor', () => {
 });
 
 describe('the brand icon', () => {
-  it('is the Obscura favicon', () => {
-    const svg = fs.readFileSync(path.join(REPO_PUBLIC, 'favicon.svg'), 'utf8');
-    expect(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"')).toBe(true);
+  // sha256 of src/storygen/web/static/favicon.svg as committed in obscura-text-writer.
+  it('is a byte copy of the Obscura favicon', () => {
+    const bytes = fs.readFileSync(path.join(REPO_PUBLIC, 'favicon.svg'));
+    expect(createHash('sha256').update(bytes).digest('hex')).toBe(
+      '81c61d07076ada2b801786fa37747e91e900b85e8d596e32a3894ea3319287e4',
+    );
   });
 });
 
