@@ -107,8 +107,9 @@ describe('end to end: three published books', () => {
       [`/books/${adult}/download/epub`]: `302 /age?next=%2Fbooks%2F${adult}%2Fdownload%2Fepub`,
       [`/books/${adult}/download/pdf`]: `302 /age?next=%2Fbooks%2F${adult}%2Fdownload%2Fpdf`,
     });
-    // The walk covered every link kind: navigation, lists, books, readers, files, covers, static.
-    expect([...hrefs].sort()).toEqual([
+    // The walk covered every link kind: navigation, lists, books, readers, files, covers, static
+    // (a set: the order of hashes in the file names is not the point).
+    expect(new Set(hrefs)).toEqual(new Set([
       '/',
       '/about',
       '/authors',
@@ -139,7 +140,7 @@ describe('end to end: three published books', () => {
       '/series/lisy',
       '/static/favicon.svg',
       '/static/site.css',
-    ]);
+    ]));
 
     // 3. After DELETE, the 0+ book's page, reader and file are gone.
     await unpublish(site, open);

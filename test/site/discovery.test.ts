@@ -112,18 +112,19 @@ describe('GET /sitemap.xml', () => {
         `<url><loc>${B}/genres/love_contemporary</loc></url>\n` +
         `<url><loc>${B}/genres/thriller</loc></url>\n` +
         `<url><loc>${B}/genres/sf_fantasy</loc></url>\n` +
-        `<url><loc>${B}/books/${open}</loc><lastmod>1970-01-01T00:01:00.000Z</lastmod></url>\n` +
+        `<url><loc>${B}/books/${open}</loc><lastmod>1970-01-01</lastmod></url>\n` +
         `<url><loc>${B}/books/${open}/read/1</loc></url>\n` +
         `<url><loc>${B}/books/${open}/read/2</loc></url>\n` +
         `<url><loc>${B}/books/${open}/read/3</loc></url>\n` +
         `<url><loc>${B}/books/${open}/read/4</loc></url>\n` +
-        `<url><loc>${B}/books/${adult}</loc><lastmod>1970-01-01T00:02:00.000Z</lastmod></url>\n` +
+        `<url><loc>${B}/books/${adult}</loc><lastmod>1970-01-01</lastmod></url>\n` +
         '</urlset>\n',
     );
   });
 
   it('gives lastmod from updated_at, not published_at', async () => {
     const id = await publish(site, { age_rating: '16+' });
+    site.tick(24 * 60 * 60 * 1000); // published on 1970-01-01, updated on 1970-01-02
     await republish(site, id, { age_rating: '16+', annotation: 'Нова анотація.' });
     const B = 'https://obscurabooks.com';
     expect((await get(site, '/sitemap.xml')).body).toBe(
@@ -137,7 +138,7 @@ describe('GET /sitemap.xml', () => {
         `<url><loc>${B}/authors/olena-shcherban</loc></url>\n` +
         `<url><loc>${B}/genres/thriller</loc></url>\n` +
         `<url><loc>${B}/genres/sf_fantasy</loc></url>\n` +
-        `<url><loc>${B}/books/${id}</loc><lastmod>1970-01-01T00:02:00.000Z</lastmod></url>\n` +
+        `<url><loc>${B}/books/${id}</loc><lastmod>1970-01-02</lastmod></url>\n` +
         '</urlset>\n',
     );
   });
@@ -167,7 +168,7 @@ describe('GET /sitemap.xml', () => {
         `<url><loc>${B}/series</loc></url>\n` +
         `<url><loc>${B}/authors/iia</loc></url>\n` +
         `<url><loc>${B}/genres/o&apos;k%20%3C%26%3E</loc></url>\n` +
-        `<url><loc>${B}/books/${id}</loc><lastmod>1970-01-01T00:01:00.000Z</lastmod></url>\n` +
+        `<url><loc>${B}/books/${id}</loc><lastmod>1970-01-01</lastmod></url>\n` +
         '</urlset>\n',
     );
   });

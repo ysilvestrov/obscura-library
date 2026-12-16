@@ -26,7 +26,7 @@ export interface LogLine {
 
 // A site app over an empty in-memory database, with the repository's public/, files in a
 // temporary directory and a log that records each error line. The clock starts at the epoch
-// and moves only through tick(), which publish() in fixtures.ts calls before each request, so
+// and moves only through tick() (a minute unless told otherwise), which publish() in fixtures.ts calls before each request, so
 // the publish rate limit (10 a minute) never trips and each book gets its own published_at.
 export function siteApp(env: Record<string, string> = ENV) {
   const db = openDb(':memory:');
@@ -43,8 +43,8 @@ export function siteApp(env: Record<string, string> = ENV) {
     now: () => new Date(clock),
     publicDir: REPO_PUBLIC,
   });
-  const tick = () => {
-    clock += 60_000;
+  const tick = (ms = 60_000) => {
+    clock += ms;
   };
   const close = () => {
     db.close();

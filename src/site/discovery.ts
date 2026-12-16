@@ -28,7 +28,7 @@ export function robotsTxt(db: DatabaseSync, base: string): string {
 
 /**
  * sitemap.xml: the fixed pages, then authors, series and genres in the order their lists
- * show them, then every book by edition_id with its updated_at as lastmod, each 0+ book
+ * show them, then every book by edition_id with the date of its updated_at as lastmod, each 0+ book
  * followed by its chapters. 16+/18+ chapters are behind the age gate and are left out.
  */
 export function sitemapXml(db: DatabaseSync, base: string): string {
@@ -50,7 +50,8 @@ export function sitemapXml(db: DatabaseSync, base: string): string {
     .all();
   for (const b of books) {
     const id = String(b.edition_id);
-    paths.push({ path: `/books/${id}`, lastmod: String(b.updated_at) });
+    // lastmod is the date (YYYY-MM-DD) of updated_at, an ISO timestamp.
+    paths.push({ path: `/books/${id}`, lastmod: String(b.updated_at).slice(0, 10) });
     const chapters = b.age_rating === '0+' ? Number(b.sections) : 0;
     for (let n = 1; n <= chapters; n++) paths.push({ path: `/books/${id}/read/${n}` });
   }
