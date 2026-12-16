@@ -25,7 +25,7 @@ export function transliterate(text: string): string {
       wordStart = false;
       continue;
     }
-    const latin = ch.normalize('NFD').replace(/[̀-ͯ]/g, '');
+    const latin = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     if (/^[a-z0-9]$/.test(latin)) {
       out += latin;
       wordStart = false;

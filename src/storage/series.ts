@@ -13,11 +13,13 @@ export function seriesSlug(title: string): string {
 
 /**
  * The series a book's `cycle_title` puts it in, or null. A blank title (the manifest schema
- * allows "") is no series. replaceBook and syncSeries both use this, so they always agree.
+ * allows "") is no series; the title is trimmed. replaceBook and syncSeries both use this, so they
+ * always agree.
  */
 export function seriesOf(cycleTitle: string | null | undefined): { slug: string; title: string } | null {
-  if (cycleTitle === null || cycleTitle === undefined || cycleTitle.trim() === '') return null;
-  return { slug: seriesSlug(cycleTitle), title: cycleTitle };
+  const title = cycleTitle?.trim() ?? '';
+  if (title === '') return null;
+  return { slug: seriesSlug(title), title };
 }
 
 /**

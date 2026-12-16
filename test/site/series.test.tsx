@@ -255,3 +255,25 @@ describe('listSeries and getSeries', () => {
     expect(listSeries(site.db).map((s) => s.title)).toEqual(['Айстри', 'Іскри', 'Яблука']);
   });
 });
+
+describe('series title is trimmed', () => {
+  it('a title with spaces around it is stored and shown without them', async () => {
+    const id = await publish(site, { title: 'А', cycle_title: ' Відьми Міста ', cycle_number: 1 });
+    expect(site.db.prepare('select cycle_title from books where edition_id = ?').get(id)?.cycle_title).toBe(
+      'Відьми Міста',
+    );
+    expect((await get('/series')).html).toContain('<a href="/series/vidmy-mista">Відьми Міста</a>');
+    expect((await get(`/series/${SLUG}`)).html).toContain('<h1>Відьми Міста</h1>');
+    expect((await get('/')).html).toContain(
+      '<p class="meta">Серія: <a href="/series/vidmy-mista">Відьми Міста</a>, книга 1</p>',
+    );
+  });
+
+  it('an untrimmed title written by the previous release is shown trimmed', async () => {
+    await publish(site, { title: 'А', cycle_title: WITCHES });
+    site.db.exec(`update books set cycle_title = '  Відьми Міста  '`);
+    expect((await get('/series')).html).toContain('<a href="/series/vidmy-mista">Відьми Міста</a>');
+    expect((await get(`/series/${SLUG}`)).html).toContain('<h1>Відьми Міста</h1>');
+    expect((await get('/')).html).toContain('<p class="meta">Серія: <a href="/series/vidmy-mista">Відьми Міста</a></p>');
+  });
+});

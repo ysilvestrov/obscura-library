@@ -7,12 +7,12 @@ import { PUBLISH_TOKEN, type siteApp } from './app.js';
 
 export type Site = ReturnType<typeof siteApp>;
 
-const read = (name: string) => new Uint8Array(fs.readFileSync(new URL(`../fixtures/${name}`, import.meta.url)));
-const EPUB = read('min.epub');
-const PDF = read('min.pdf');
+export const read = (name: string) => new Uint8Array(fs.readFileSync(new URL(`../fixtures/${name}`, import.meta.url)));
+export const EPUB = read('min.epub');
+export const PDF = read('min.pdf');
 const PNG = read('cover.png');
 
-const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
+export const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 const ref = (b: Uint8Array) => ({ sha256: sha(b), size: b.length });
 
 /** sha256 of the cover every fixture book is published with (cover.png). */
@@ -31,18 +31,33 @@ const NEUTRAL: Partial<Manifest> = {
   cycle_title: undefined,
   cycle_number: undefined,
   parts: [{ sections: [{ title: 'Розділ 1', paragraphs: [[{ text: 'Звичайний текст.' }]] }] }],
-  files: { epub: ref(EPUB), pdf: ref(PDF), cover: ref(PNG) },
 };
 
-/** Publishes a book through the core's PUT /api/books/:id and returns its edition_id. */
-export async function publish(site: Site, overrides: Partial<Manifest> = {}): Promise<string> {
+export interface Files {
+  epub?: Uint8Array;
+  pdf?: Uint8Array;
+  cover?: Uint8Array;
+}
+
+/**
+ * Publishes a book through the core's PUT /api/books/:id and returns its edition_id. `files`
+ * replaces the default EPUB, PDF or cover bytes (the manifest refs follow them).
+ */
+export async function publish(site: Site, overrides: Partial<Manifest> = {}, files: Files = {}): Promise<string> {
   const id = nextId();
-  const manifest = makeManifest({ ...NEUTRAL, ...overrides });
+  const epub = files.epub ?? EPUB;
+  const pdf = files.pdf ?? PDF;
+  const cover = files.cover ?? PNG;
+  const manifest = makeManifest({
+    ...NEUTRAL,
+    ...overrides,
+    files: { epub: ref(epub), pdf: ref(pdf), cover: ref(cover) },
+  });
   const form = new FormData();
   form.append('manifest', new Blob([JSON.stringify(manifest)], { type: 'application/json' }), 'manifest.json');
-  form.append('epub', new Blob([EPUB]), 'book.epub');
-  form.append('pdf', new Blob([PDF]), 'book.pdf');
-  form.append('cover', new Blob([PNG]), 'cover');
+  form.append('epub', new Blob([epub]), 'book.epub');
+  form.append('pdf', new Blob([pdf]), 'book.pdf');
+  form.append('cover', new Blob([cover]), 'cover');
   site.tick();
   const res = await site.app.request(`/api/books/${id}`, { method: 'PUT', body: form, headers: auth });
   expect(res.status).toBe(201);

@@ -106,6 +106,9 @@ const CARD_COLUMNS =
 
 type Row = Record<string, SQLOutputValue>;
 
+// The publish path stores the series title trimmed; a row the previous release wrote may not be.
+const seriesTitle = (v: SQLOutputValue | undefined) => String(v).trim();
+
 function toCards(db: DatabaseSync, rows: Row[]): BookCard[] {
   const authors = authorsOf(db, rows.map((r) => String(r.edition_id)));
   return rows.map((r) => ({
@@ -120,7 +123,7 @@ function toCards(db: DatabaseSync, rows: Row[]): BookCard[] {
         ? null
         : {
             slug: String(r.cycle_slug),
-            title: String(r.cycle_title),
+            title: seriesTitle(r.cycle_title),
             number: r.cycle_number === null ? null : Number(r.cycle_number),
           },
   }));
@@ -210,7 +213,7 @@ export function listSeries(db: DatabaseSync): SeriesSummary[] {
     .all()) {
     const slug = String(r.cycle_slug);
     const found = series.get(slug);
-    if (found === undefined) series.set(slug, { slug, title: String(r.cycle_title), authors: [], books: 1 });
+    if (found === undefined) series.set(slug, { slug, title: seriesTitle(r.cycle_title), authors: [], books: 1 });
     else found.books += 1;
   }
   const authorRows = db
@@ -250,7 +253,92 @@ export function getSeries(
     .get(slug);
   return {
     slug,
-    title: String(first?.cycle_title),
+    title: seriesTitle(first?.cycle_title),
     books: toCards(db, rows).map((card) => ({ ...card, number: card.series?.number ?? null })),
   };
+}
+
+export interface TocEntry {
+  position: number;
+  title: string;
+  /** The part's title, only on the first section of a part that has one. */
+  partTitle?: string;
+}
+
+export interface BookPage extends BookCard {
+  annotation: string;
+  language: string;
+  wordCount: number;
+  /** In manifest order. */
+  genres: { code: string; label: string }[];
+  publishedAt: string;
+  updatedAt: string;
+  epub: { sha: string };
+  pdf: { sha: string };
+  cover: { sha: string; ext: 'jpg' | 'png' };
+  toc: TocEntry[];
+}
+
+/** Everything the book page shows, or null for an unknown book. The series is the card's. */
+export function getBook(db: DatabaseSync, id: string): BookPage | null {
+  const r = db
+    .prepare(
+      `select ${CARD_COLUMNS}, b.annotation, b.language, b.word_count, b.published_at, b.updated_at,
+         b.epub_sha, b.pdf_sha
+       from books b where b.edition_id = ?`,
+    )
+    .get(id);
+  if (r === undefined) return null;
+  const card = toCards(db, [r])[0] as BookCard;
+  // book_genres has no position column; its rowid follows the manifest's insertion order.
+  const genres = db
+    .prepare('select code, label_uk from book_genres where edition_id = ? order by rowid')
+    .all(id)
+    .map((g) => ({ code: String(g.code), label: String(g.label_uk) }));
+  const toc: TocEntry[] = [];
+  let part: number | null = null;
+  for (const s of db
+    .prepare('select part_position, part_title, position, title from sections where edition_id = ? order by position')
+    .all(id)) {
+    const entry: TocEntry = { position: Number(s.position), title: String(s.title) };
+    const partTitle = s.part_title === null ? '' : String(s.part_title).trim();
+    if (Number(s.part_position) !== part && partTitle !== '') entry.partTitle = partTitle;
+    part = Number(s.part_position);
+    toc.push(entry);
+  }
+  return {
+    ...card,
+    annotation: String(r.annotation),
+    language: String(r.language),
+    wordCount: Number(r.word_count),
+    genres,
+    publishedAt: String(r.published_at),
+    updatedAt: String(r.updated_at),
+    epub: { sha: String(r.epub_sha) },
+    pdf: { sha: String(r.pdf_sha) },
+    cover: { sha: String(r.cover_sha), ext: String(r.cover_ext) as 'jpg' | 'png' },
+    toc,
+  };
+}
+
+// A fixed map from kind to column, never a column name built from the request.
+const FILE_COLUMN = { epub: 'epub_sha', pdf: 'pdf_sha' } as const;
+
+/**
+ * The 0+ book that has this file as its EPUB or PDF, the earliest published of several, or
+ * null. 16+ and 18+ books never count: their files are served only through the age gate.
+ */
+export function fileOwner(db: DatabaseSync, sha: string, kind: 'epub' | 'pdf'): { title: string } | null {
+  const r = db
+    .prepare(
+      `select title from books where ${FILE_COLUMN[kind]} = ? and age_rating = '0+'
+       order by published_at, edition_id limit 1`,
+    )
+    .get(sha);
+  return r === undefined ? null : { title: String(r.title) };
+}
+
+/** Whether some book has this cover (sha and extension). */
+export function hasCover(db: DatabaseSync, sha: string, ext: 'jpg' | 'png'): boolean {
+  return db.prepare('select 1 from books where cover_sha = ? and cover_ext = ? limit 1').get(sha, ext) !== undefined;
 }

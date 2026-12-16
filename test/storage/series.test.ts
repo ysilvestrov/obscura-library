@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { deleteBook, replaceBook } from '../../src/storage/books.js';
 import { openDb } from '../../src/storage/db.js';
-import { seriesSlug, syncSeries } from '../../src/storage/series.js';
+import { seriesOf, seriesSlug, syncSeries } from '../../src/storage/series.js';
 import { makeManifest } from '../fixtures/manifest.js';
 
 const ID1 = '0b7e2a52-6f0e-4a8e-9d0c-1f2a3b4c5d6e';
@@ -33,6 +33,24 @@ describe('seriesSlug', () => {
 
   it('keeps a Latin title as it is, lower-cased (not the author fallback)', () => {
     expect(seriesSlug('Author')).toBe('author');
+  });
+
+  // Combining marks are dropped after NFD: è → e, û → u.
+  it('drops Latin diacritics', () => {
+    expect(seriesSlug('Crème Brûlée')).toBe('creme-brulee');
+  });
+});
+
+describe('seriesOf', () => {
+  it('trims the title', () => {
+    expect(seriesOf(' Відьми Міста ')).toEqual({ slug: 'vidmy-mista', title: 'Відьми Міста' });
+  });
+
+  it('a blank or missing title is no series', () => {
+    expect(seriesOf('  ')).toBeNull();
+    expect(seriesOf('')).toBeNull();
+    expect(seriesOf(undefined)).toBeNull();
+    expect(seriesOf(null)).toBeNull();
   });
 });
 

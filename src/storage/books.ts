@@ -70,7 +70,8 @@ export function replaceBook(
       m.annotation,
       m.age_rating,
       m.ai_involvement,
-      m.cycle_title ?? null,
+      // Stored trimmed, like the series title; a blank one stays blank (no series).
+      m.cycle_title === undefined ? null : m.cycle_title.trim(),
       m.cycle_number ?? null,
       series?.slug ?? null,
       m.files.cover.sha256,
