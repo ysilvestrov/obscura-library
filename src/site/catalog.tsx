@@ -13,6 +13,7 @@ import {
   listAuthors,
   listBooks,
   listGenres,
+  listSeries,
   PAGE_SIZE,
 } from './queries.js';
 
@@ -47,17 +48,36 @@ function href(base: string, params: Record<string, string | undefined>, page: nu
   return qs === '' ? base : `${base}?${qs}`;
 }
 
-function Card({ book }: { book: BookCard }) {
+// The line under the authors: on a series page the book's number («Книга 2»), elsewhere
+// its series («Серія: X, книга 2»).
+function SeriesLine({ book, inSeries }: { book: BookCard; inSeries: boolean }) {
+  const s = book.series;
+  if (s === null) return null;
+  if (inSeries) return s.number === null ? null : <p class="meta">{`Книга ${s.number}`}</p>;
+  return (
+    <p class="meta">
+      Серія: <a href={`/series/${s.slug}`}>{s.title}</a>
+      {s.number === null ? null : `, книга ${s.number}`}
+    </p>
+  );
+}
+
+// The cover repeats the title link for the mouse; it is hidden from screen readers and the
+// tab order, so keyboard users meet one link per book.
+export function Card({ book, inSeries = false }: { book: BookCard; inSeries?: boolean }) {
   const url = `/books/${book.editionId}`;
   return (
     <li class="card">
-      <img src={book.coverUrl} alt="" loading="lazy" />
+      <a href={url} tabindex={-1} aria-hidden="true">
+        <img src={book.coverUrl} alt="" loading="lazy" />
+      </a>
       <h3 class="card-title"><a href={url}>{book.title}</a></h3>
       <p class="meta">
         {book.authors.map((a, i) => (
           <>{i > 0 ? ', ' : null}<a href={`/authors/${a.slug}`}>{a.name}</a></>
         ))}
       </p>
+      <SeriesLine book={book} inSeries={inSeries} />
       <p class="meta"><span class="badge">{AGE_LABELS[book.ageRating]}</span> {aiStatement(book.aiInvolvement)}</p>
     </li>
   );
@@ -122,12 +142,13 @@ interface FiltersProps {
   db: DatabaseSync;
   q: string | undefined;
   author: string | undefined;
+  series: string | undefined;
   genre: string | undefined;
   age: AgeRating | undefined;
   ai: AiInvolvement | undefined;
 }
 
-function Filters({ db, q, author, genre, age, ai }: FiltersProps) {
+function Filters({ db, q, author, series, genre, age, ai }: FiltersProps) {
   return (
     <form class="filters" method="get" action="/">
       <label>
@@ -139,6 +160,15 @@ function Filters({ db, q, author, genre, age, ai }: FiltersProps) {
           <option value="">Усі</option>
           {listAuthors(db).map((a) => (
             <option value={a.slug} selected={a.slug === author}>{a.name}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Серія{' '}
+        <select name="series">
+          <option value="">Усі</option>
+          {listSeries(db).map((s) => (
+            <option value={s.slug} selected={s.slug === series}>{s.title}</option>
           ))}
         </select>
       </label>
@@ -193,17 +223,18 @@ export function registerCatalog(app: Hono, db: DatabaseSync): void {
   app.get('/', (c) => {
     const q = text(c.req.query('q'));
     const author = text(c.req.query('author'));
+    const series = text(c.req.query('series'));
     const genre = text(c.req.query('genre'));
     const age = oneOf(AGES, c.req.query('age'));
     const ai = oneOf(AIS, c.req.query('ai'));
     return renderListing(c, db, {
       base: '/',
-      params: { q, author, genre, age, ai },
-      filter: { q, author, genre, age, ai },
+      params: { q, author, series, genre, age, ai },
+      filter: { q, author, series, genre, age, ai },
       page: (cards) => (
         <Layout title="Каталог" description="Книжки, написані в Obscura: читати онлайн або завантажити.">
           <h1>Каталог</h1>
-          <Filters db={db} q={q} author={author} genre={genre} age={age} ai={ai} />
+          <Filters db={db} q={q} author={author} series={series} genre={genre} age={age} ai={ai} />
           {cards}
           <GenreLinks db={db} />
         </Layout>

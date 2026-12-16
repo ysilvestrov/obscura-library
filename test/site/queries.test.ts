@@ -54,6 +54,7 @@ describe('queries over published books', () => {
           ageRating: '18+',
           aiInvolvement: 'generated',
           coverUrl: `/covers/${COVER_SHA}.png`,
+          series: null,
         },
       ],
     });

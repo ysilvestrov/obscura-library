@@ -1,4 +1,4 @@
-import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
+import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
 import type { AgeRating, AiInvolvement } from '../storage/manifest-types.js';
 
 export const PAGE_SIZE = 24;
@@ -24,10 +24,13 @@ export interface BookCard {
   ageRating: AgeRating;
   aiInvolvement: AiInvolvement;
   coverUrl: string;
+  /** The book's own series title and number; null when the book is in no series. */
+  series: { slug: string; title: string; number: number | null } | null;
 }
 
 export interface BookFilter {
   author?: string;
+  series?: string;
   genre?: string;
   age?: AgeRating;
   ai?: AiInvolvement;
@@ -43,16 +46,15 @@ const collator = new Intl.Collator('uk');
 export function listBooks(db: DatabaseSync, f: BookFilter): { items: BookCard[]; total: number } {
   const where: string[] = [];
   const params: SQLInputValue[] = [];
-  const match = f.q === undefined ? null : ftsQuery(f.q);
-  if (match !== null) {
-    where.push('b.edition_id in (select edition_id from search where search match ?)');
-    params.push(match);
-  }
   if (f.author !== undefined) {
     where.push(
       'b.edition_id in (select ba.edition_id from book_authors ba join authors a on a.id = ba.author_id where a.slug = ?)',
     );
     params.push(f.author);
+  }
+  if (f.series !== undefined) {
+    where.push('b.cycle_slug = ?');
+    params.push(f.series);
   }
   if (f.genre !== undefined) {
     where.push('b.edition_id in (select edition_id from book_genres where code = ?)');
@@ -68,35 +70,60 @@ export function listBooks(db: DatabaseSync, f: BookFilter): { items: BookCard[];
   }
   const whereSql = where.length === 0 ? '' : `where ${where.join(' and ')}`;
 
-  const total = Number(db.prepare(`select count(*) as n from books b ${whereSql}`).get(...params)?.n);
+  // With a query, each FTS table is matched once: `text` holds the books whose title,
+  // annotation, authors or body match, with their bm25 rank (lower is better); `hits` adds
+  // the books whose series title matches. The join to books drops a search row left by a
+  // book the previous release removed.
+  const match = f.q === undefined ? null : ftsQuery(f.q);
+  const withSql =
+    match === null
+      ? ''
+      : `with text as materialized (select edition_id, bm25(search) as rank from search where search match ?),
+         hits as (select edition_id from text union select edition_id from series_search where series_search match ?)`;
+  const fromSql =
+    match === null
+      ? 'from books b'
+      : 'from hits join books b on b.edition_id = hits.edition_id left join text on text.edition_id = b.edition_id';
+  const matchParams = match === null ? [] : [match, match];
+
+  const total = Number(db.prepare(`${withSql} select count(*) as n ${fromSql} ${whereSql}`).get(...matchParams, ...params)?.n);
   const offset = (f.page - 1) * PAGE_SIZE;
   if (total === 0 || offset >= total) return { items: [], total };
 
-  // With a query, rank by bm25 (lower is better); the join gives each book its search row.
-  const sql =
+  // Text hits by rank first, then books found only by their series title, newest first.
+  const order =
     match === null
-      ? `select b.edition_id, b.title, b.age_rating, b.ai_involvement, b.cover_sha, b.cover_ext
-         from books b ${whereSql}
-         order by b.published_at desc, b.edition_id
-         limit ? offset ?`
-      : `select b.edition_id, b.title, b.age_rating, b.ai_involvement, b.cover_sha, b.cover_ext
-         from books b join search on search.edition_id = b.edition_id and search match ?
-         ${whereSql}
-         order by bm25(search), b.published_at desc, b.edition_id
-         limit ? offset ?`;
-  const rows = db.prepare(sql).all(...(match === null ? [] : [match]), ...params, PAGE_SIZE, offset);
+      ? 'b.published_at desc, b.edition_id'
+      : 'text.rank is null, text.rank, b.published_at desc, b.edition_id';
+  const rows = db
+    .prepare(`${withSql} select ${CARD_COLUMNS} ${fromSql} ${whereSql} order by ${order} limit ? offset ?`)
+    .all(...matchParams, ...params, PAGE_SIZE, offset);
+  return { items: toCards(db, rows), total };
+}
 
-  const ids = rows.map((r) => String(r.edition_id));
-  const authors = authorsOf(db, ids);
-  const items = rows.map((r) => ({
+const CARD_COLUMNS =
+  'b.edition_id, b.title, b.age_rating, b.ai_involvement, b.cover_sha, b.cover_ext, b.cycle_slug, b.cycle_title, b.cycle_number';
+
+type Row = Record<string, SQLOutputValue>;
+
+function toCards(db: DatabaseSync, rows: Row[]): BookCard[] {
+  const authors = authorsOf(db, rows.map((r) => String(r.edition_id)));
+  return rows.map((r) => ({
     editionId: String(r.edition_id),
     title: String(r.title),
     authors: authors.get(String(r.edition_id)) ?? [],
     ageRating: String(r.age_rating) as AgeRating,
     aiInvolvement: String(r.ai_involvement) as AiInvolvement,
     coverUrl: `/covers/${String(r.cover_sha)}.${String(r.cover_ext)}`,
+    series:
+      r.cycle_slug === null
+        ? null
+        : {
+            slug: String(r.cycle_slug),
+            title: String(r.cycle_title),
+            number: r.cycle_number === null ? null : Number(r.cycle_number),
+          },
   }));
-  return { items, total };
 }
 
 // A separate query instead of group_concat(... order by ...), which needs SQLite 3.44.
@@ -159,4 +186,71 @@ export function listGenres(db: DatabaseSync): { code: string; label: string; boo
 export function getGenre(db: DatabaseSync, code: string): { code: string; label: string } | null {
   const r = db.prepare('select min(label_uk) as label from book_genres where code = ?').get(code);
   return r === undefined || r.label === null ? null : { code, label: String(r.label) };
+}
+
+export interface SeriesSummary {
+  slug: string;
+  title: string;
+  authors: { slug: string; name: string }[];
+  books: number;
+}
+
+/**
+ * Series with at least one book, by title. A series' title is the cycle_title of its
+ * earliest published book; its authors are those of its books, each at its first
+ * appearance (books by publication, authors in manifest order).
+ */
+export function listSeries(db: DatabaseSync): SeriesSummary[] {
+  const series = new Map<string, SeriesSummary>();
+  for (const r of db
+    .prepare(
+      `select cycle_slug, cycle_title from books where cycle_slug is not null
+       order by published_at, edition_id`,
+    )
+    .all()) {
+    const slug = String(r.cycle_slug);
+    const found = series.get(slug);
+    if (found === undefined) series.set(slug, { slug, title: String(r.cycle_title), authors: [], books: 1 });
+    else found.books += 1;
+  }
+  const authorRows = db
+    .prepare(
+      `select b.cycle_slug, a.slug, a.display_name
+       from books b join book_authors ba on ba.edition_id = b.edition_id join authors a on a.id = ba.author_id
+       where b.cycle_slug is not null
+       order by b.published_at, b.edition_id, ba.position`,
+    )
+    .all();
+  for (const r of authorRows) {
+    const s = series.get(String(r.cycle_slug));
+    if (s !== undefined && !s.authors.some((a) => a.slug === String(r.slug))) {
+      s.authors.push({ slug: String(r.slug), name: String(r.display_name) });
+    }
+  }
+  return [...series.values()].sort((x, y) => collator.compare(x.title, y.title) || collator.compare(x.slug, y.slug));
+}
+
+/**
+ * The series with this slug and its books by cycle_number (books without one last), then
+ * by publication; null when no book is in it.
+ */
+export function getSeries(
+  db: DatabaseSync,
+  slug: string,
+): { slug: string; title: string; books: (BookCard & { number: number | null })[] } | null {
+  const rows = db
+    .prepare(
+      `select ${CARD_COLUMNS} from books b where b.cycle_slug = ?
+       order by b.cycle_number is null, b.cycle_number, b.published_at, b.edition_id`,
+    )
+    .all(slug);
+  if (rows.length === 0) return null;
+  const first = db
+    .prepare('select cycle_title from books where cycle_slug = ? order by published_at, edition_id limit 1')
+    .get(slug);
+  return {
+    slug,
+    title: String(first?.cycle_title),
+    books: toCards(db, rows).map((card) => ({ ...card, number: card.series?.number ?? null })),
+  };
 }

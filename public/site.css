@@ -240,6 +240,10 @@ select {
   padding: var(--space-controls);
 }
 
+.card > a {
+  display: block;
+}
+
 .card img,
 .cover {
   display: block;
