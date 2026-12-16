@@ -10,7 +10,7 @@ export type FileExt = 'epub' | 'pdf' | 'jpg' | 'png';
 const SHA = /^[a-f0-9]{64}$/;
 const EXTS: ReadonlySet<string> = new Set<FileExt>(['epub', 'pdf', 'jpg', 'png']);
 const STORED = /^[a-f0-9]{64}\.(epub|pdf|jpg|png)$/;
-const TMP = /^\..*\.tmp$/;
+const TMP = /\.tmp$/;
 
 export class FileStore {
   constructor(readonly dir: string) {

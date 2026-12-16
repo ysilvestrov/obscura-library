@@ -60,8 +60,9 @@ describe('FileStore', () => {
     fs.writeFileSync(path.join(dir, `${A}.pdf`), 'a');
     fs.writeFileSync(path.join(dir, `${B}.pdf`), 'b');
     fs.writeFileSync(path.join(dir, '.x.tmp'), 'x');
+    fs.writeFileSync(path.join(dir, 'y.tmp'), 'y');
     fs.writeFileSync(path.join(dir, 'README'), 'not ours');
-    expect(await store.gc(new Set([`${A}.pdf`]))).toEqual(['.x.tmp', `${B}.pdf`]);
+    expect(await store.gc(new Set([`${A}.pdf`]))).toEqual(['.x.tmp', `${B}.pdf`, 'y.tmp']);
     expect(fs.readdirSync(dir).sort()).toEqual(['README', `${A}.pdf`]);
   });
 

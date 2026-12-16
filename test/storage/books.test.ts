@@ -28,7 +28,7 @@ afterEach(() => {
 
 const rows = (sql: string, ...params: string[]) => db.prepare(sql).all(...params).map((r) => ({ ...r }));
 
-describe('authorSlug (KMU 2010, examples from Resolution No. 55)', () => {
+describe('authorSlug (KMU-2010 rules)', () => {
   it.each([
     ['Алушта', 'alushta'],
     ['Андрій', 'andrii'],
@@ -81,7 +81,10 @@ describe('replaceBook', () => {
       publishedAt: '2026-12-01T10:00:00.000Z',
       updatedAt: '2026-12-01T10:00:00.000Z',
     });
-    expect(rows('select * from books')).toEqual([
+    expect(rows(
+      `select edition_id, publisher_id, state, title, language, annotation, age_rating, ai_involvement, cycle_title, cycle_number, cover_sha, cover_ext, epub_sha, pdf_sha, word_count, published_at, updated_at, package_sha256
+       from books`,
+    )).toEqual([
       {
         edition_id: ID1,
         publisher_id: 'owner',

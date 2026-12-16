@@ -73,14 +73,14 @@ describe('openDb', () => {
       )
       .run();
     first.exec('alter table books add column extra text');
-    first.prepare("insert into schema_migrations (version, applied_at) values (2, 'later')").run();
+    first.prepare("insert into schema_migrations (version, applied_at) values (999, 'later')").run();
     first.close();
 
     const db = openTracked(file);
     expect(plain(db.prepare('select edition_id from books').all())).toEqual([{ edition_id: 'e1' }]);
     expect(plain(db.prepare('select version from schema_migrations order by version').all())).toEqual([
       { version: 1 },
-      { version: 2 },
+      { version: 999 },
     ]);
   });
 });
