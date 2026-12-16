@@ -202,6 +202,12 @@ describe('POST /age body limit', () => {
     expect(res.cookie).toBe(`age_ok=18.${SIG_ENV_18}; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax`);
   });
 
+  it('a 2049-byte form is the HTML 400 with no cookie', async () => {
+    const res = await postRaw(padded(2049), { 'content-length': '2049' });
+    expect(res.status).toBe(400);
+    expect(res.cookie).toBeNull();
+  });
+
   it('a 3 KB form with Content-Length is the HTML 400 with no cookie', async () => {
     const res = await postRaw(padded(3072), { 'content-length': '3072' });
     expect(res.status).toBe(400);
@@ -240,6 +246,19 @@ describe('POST /age from another site', () => {
     expect(res.location).toBeNull();
     expect(res.html).toContain('<h1>Запит відхилено</h1>');
     expect(res.html).toContain('<meta name="robots" content="noindex"/>');
+  });
+
+  it('Sec-Fetch-Site wins over a matching Origin', async () => {
+    const res = await postAge({ level: '18', next: '/' }, { 'sec-fetch-site': 'cross-site', origin: 'https://obscurabooks.com' });
+    expect(res.status).toBe(403);
+    expect(res.cookie).toBeNull();
+  });
+
+  it('the origin is checked before the body: an oversized or invalid form from another site is 403', async () => {
+    const big = await postRaw(padded(3072), { 'content-length': '3072', 'sec-fetch-site': 'cross-site' });
+    expect(big.status).toBe(403);
+    const invalid = await postAge({ level: '17' }, { 'sec-fetch-site': 'cross-site' });
+    expect(invalid.status).toBe(403);
   });
 
   it.each([

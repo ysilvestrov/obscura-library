@@ -158,6 +158,10 @@ describe('GET / filters', () => {
     const unknown = await get('/?author=nobody');
     expect(unknown.status).toBe(200);
     expect(cardTitles(unknown.html)).toEqual([]);
+    const unknownGenre = await get('/?genre=nope');
+    expect(unknownGenre.status).toBe(200);
+    expect(cardTitles(unknownGenre.html)).toEqual([]);
+    expect(unknownGenre.html).toContain('<p class="empty">Нічого не знайдено.</p>');
   });
 
   it('the form has search, author, genre, age and AI fields', async () => {
