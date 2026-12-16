@@ -1,0 +1,31 @@
+{
+  "detentVersion": "0.6.3",
+  "files": {
+    ".claude/skills/detent-cross-review/SKILL.md": {
+      "sha256": "df3fc717e179e5f7f2b38e118cf47e2b6e654e6bd9e209ab9e91f2437288c91c",
+      "version": "0.6.3"
+    },
+    ".claude/skills/detent-design-spec/SKILL.md": {
+      "sha256": "16cce23c7fc9f3bbd8b818668b0771d767e5d44477169c548bc95384a90ec983",
+      "version": "0.6.3"
+    },
+    ".claude/skills/detent-design-spec/spec-format.md": {
+      "sha256": "e091b276d8030ec46a63e6f666275259596c8f974f19cc95f45870ab92fa76f9",
+      "version": "0.6.3"
+    },
+    ".claude/skills/detent-dev-cycle/SKILL.md": {
+      "sha256": "4cd5353af471b1ae6a2bb4f40596cc5dbbefd02be75c95f1303330ef71000826",
+      "version": "0.6.3"
+    },
+    ".claude/skills/detent-pr-slicing/SKILL.md": {
+      "sha256": "4d3878c788fed56fa4b689e3f00c4fad00fe4ea2740c6cac6c3ea7fd046ef9cb",
+      "version": "0.6.3"
+    }
+  },
+  "blocks": {
+    "CLAUDE.md": {
+      "sha256": "003dd993a7a54972ea0cd4f5c2fb0e4d176537e58d3c1e19a32e638da24f6a5f",
+      "version": "0.6.3"
+    }
+  }
+}

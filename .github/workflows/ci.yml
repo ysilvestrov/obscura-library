@@ -1,0 +1,102 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: obscura-library-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "24.24.0", cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: python3 -m unittest discover -s tests -p '*_test.py'
+      - run: bash -n deploy/bootstrap.sh && bash -n deploy/control-helper.sh
+      # Check the file as bootstrap installs it (root:root 0440), not the checkout copy.
+      - run: sudo install -m 0440 -o root -g root deploy/sudoers "$RUNNER_TEMP/sudoers" && sudo visudo -cf "$RUNNER_TEMP/sudoers"
+      # setup-node installs in the runner tool cache; the host uses /usr/bin/node.
+      - name: Match host Node path for unit validation
+        run: test -e /usr/bin/node || sudo ln -s "$(command -v node)" /usr/bin/node
+      - run: systemd-analyze verify deploy/*.service deploy/*.timer
+  typecheck:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "24.24.0", cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "24.24.0", cache: npm }
+      - run: npm ci
+      - run: npm run build
+  # PR-time proof that the release the deployer would receive installs: the same packaging
+  # as `package`, then the deployer's own steps (zip wrapper, checksum, tar extraction,
+  # manifest compatibility, SQLite FTS5 check) on this runner, without uploading anything.
+  # trustedRun looks only at test/typecheck/build/package by name, so this extra job does
+  # not change which runs are trusted; it only has to succeed like every other job.
+  release-check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "24.24.0", cache: npm }
+      - run: npm ci && npm run build
+      - run: node scripts/package-release.mjs
+      - name: Wrap like a GitHub artifact and extract it as the deployer does
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/release-check"
+          mkdir "$work"
+          (cd releases && zip -X -q "$work/artifact.zip" release.tgz release.tgz.sha256)
+          python3 scripts/safe-extract.py zip "$work/artifact.zip" "$work/wrapper"
+          grep -Eqx '[a-f0-9]{64}  release\.tgz' "$work/wrapper/release.tgz.sha256"
+          (cd "$work/wrapper" && sha256sum -c --strict release.tgz.sha256)
+          python3 scripts/safe-extract.py tar "$work/wrapper/release.tgz" "$work/extracted"
+      - name: Check the extracted release as checkRelease does
+        run: |
+          set -euo pipefail
+          extracted="$RUNNER_TEMP/release-check/extracted"
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { compatibleManifest } from "./scripts/artifact.mjs";
+            const [dir, sha] = process.argv.slice(1);
+            const manifest = JSON.parse(readFileSync(dir + "/release.json", "utf8"));
+            const host = {
+              arch: process.arch,
+              nodeAbi: process.versions.modules,
+              glibcVersion: process.report.getReport().header.glibcVersionRuntime,
+            };
+            if (!compatibleManifest(manifest, sha, host)) throw Error("Incompatible release");
+          ' "$extracted" "$GITHUB_SHA"
+          (cd "$extracted" && node -e "new (require('node:sqlite').DatabaseSync)(':memory:').exec(\"create virtual table t using fts5(x)\")")
+          test -f "$extracted/dist/index.js"
+  package:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, typecheck, build]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "24.24.0", cache: npm }
+      - run: npm ci && npm run build
+      - run: node scripts/package-release.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: obscura-library-release-${{ github.sha }}
+          path: |
+            releases/release.tgz
+            releases/release.tgz.sha256
+          retention-days: 14
+          if-no-files-found: error

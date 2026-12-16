@@ -1,0 +1,30 @@
+[Unit]
+Description=Exact-SHA Obscura library release check
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=obscura-library-deploy
+Group=obscura-library-deploy
+EnvironmentFile=/etc/obscura-library/deploy.env
+ExecStart=/usr/bin/flock -n /var/lib/obscura-library-deploy/lock /usr/bin/node /usr/local/lib/obscura-library/run-deploy.mjs
+TimeoutStartSec=300
+UMask=0022
+MemoryMax=768M
+CPUQuota=100%
+TasksMax=64
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# sudo is required only for the fixed helper; NoNewPrivileges would block it.
+NoNewPrivileges=false
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_DAC_OVERRIDE CAP_FOWNER
+# No library data path: the deployer never touches /var/lib/obscura-library.
+ReadWritePaths=/opt/obscura-library /var/lib/obscura-library-deploy

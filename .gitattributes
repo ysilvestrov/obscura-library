@@ -1,0 +1,7 @@
+test/fixtures/*.epub binary
+test/fixtures/*.pdf binary
+test/fixtures/*.png binary
+test/fixtures/*.jpg binary
+deploy/** text eol=lf
+scripts/** text eol=lf
+tests/*.py text eol=lf
