@@ -74,7 +74,7 @@ function BookView({ book }: { book: BookPage }) {
           <p>{p}</p>
         ))}
       </section>
-      <section class="prose">
+      <section class="prose" id="toc">
         <h2>Зміст</h2>
         <ul class="toc">
           {book.toc.map((e) => (

@@ -5,9 +5,11 @@ import type { Hono } from 'hono';
 import type { AppDeps } from '../app.js';
 import { registerBook } from './book.js';
 import { registerCatalog } from './catalog.js';
+import { registerAge } from './age-gate.js';
 import { registerFiles } from './files.js';
 import { isCorePath, siteHeaders } from './headers.js';
 import { AboutPage, renderNotFound, renderPage } from './pages.js';
+import { registerReader } from './reader.js';
 import { registerSeries } from './series.js';
 
 // Compiled, this module is dist/site/index.js and the build copies public/ to dist/public,
@@ -39,7 +41,9 @@ export function registerSite(app: Hono, deps: AppDeps): void {
   registerCatalog(app, deps.db);
   registerSeries(app, deps.db);
   registerBook(app, deps.db, deps.config.publicBaseUrl);
-  registerFiles(app, deps.db, deps.files);
+  registerFiles(app, deps.db, deps.files, deps.config.ageSecret);
+  registerReader(app, deps.db, deps.config.ageSecret);
+  registerAge(app, deps.config.ageSecret);
 
   app.notFound((c) => (isCorePath(c.req.path) ? c.text('404 Not Found', 404) : renderNotFound(c)));
 }

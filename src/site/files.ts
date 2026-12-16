@@ -6,6 +6,7 @@ import type { ReadableStream } from 'node:stream/web';
 import type { Context, Hono } from 'hono';
 import type { FileExt, FileStore } from '../storage/files.js';
 import { requireAge } from './age-gate.js';
+import { transliterate } from '../storage/slug.js';
 import { renderNotFound } from './pages.js';
 import { fileOwner, getBook, hasCover } from './queries.js';
 
@@ -24,13 +25,27 @@ const FILE_NAME = /^([a-f0-9]{64})\.(epub|pdf)$/;
 const PUBLIC_CACHE = 'public, max-age=86400';
 const GATED_CACHE = 'private, no-store';
 
+// A run of non-ASCII characters in the KMU-2010 transliteration (lower-case, words joined by
+// "-"), with a capital first letter when the run's first letter is a capital; "_" when nothing
+// is left (CJK, emoji, guillemets alone).
+function asciiRun(run: string): string {
+  const t = transliterate(run);
+  if (t === '') return '_';
+  const letter = /\p{L}/u.exec(run)?.[0] ?? '';
+  return letter !== letter.toLowerCase() ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+}
+
 /**
- * `attachment` with the book title as the file name: an ASCII fallback in `filename` (anything
- * outside printable ASCII, `"` and `\` become `_`, runs of `_` collapse) and the exact title
- * in `filename*` (RFC 5987: UTF-8, percent-encoded, `'()*` included).
+ * `attachment` with the book title as the file name: an ASCII fallback in `filename` (each run
+ * of non-ASCII characters transliterated; then control characters, `"` and `\` become `_`, and
+ * runs of `_` collapse) and the exact title in `filename*` (RFC 5987: UTF-8, percent-encoded,
+ * `'()*` included).
  */
 export function contentDisposition(title: string, ext: 'epub' | 'pdf'): string {
-  const ascii = title.replace(/[^\x20-\x7e]|["\\]/g, '_').replace(/_+/g, '_');
+  const ascii = title
+    .replace(/[^\x00-\x7f]+/g, asciiRun)
+    .replace(/[^\x20-\x7e]|["\\]/g, '_')
+    .replace(/_+/g, '_');
   const encoded = encodeURIComponent(title).replace(
     /['()*]/g,
     (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
@@ -40,9 +55,16 @@ export function contentDisposition(title: string, ext: 'epub' | 'pdf'): string {
 
 // Streams the file from disk instead of reading it into memory. Hono answers HEAD by running
 // the GET handler and dropping the body, so HEAD opens no stream: a dropped one would keep its
-// file open.
+// file open. A file the disk lacks (a stale row, or a takedown racing this request) is the HTML
+// 404; any other error stays a 500.
 async function sendFile(c: Context, file: string, ext: FileExt, headers: Record<string, string>): Promise<Response> {
-  const { size } = await stat(file);
+  let size: number;
+  try {
+    ({ size } = await stat(file));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return renderNotFound(c);
+    throw err;
+  }
   const init = {
     status: 200,
     headers: { 'Content-Type': TYPES[ext], 'Content-Length': String(size), ...headers },
@@ -52,7 +74,7 @@ async function sendFile(c: Context, file: string, ext: FileExt, headers: Record<
   return new Response(body as unknown as ConstructorParameters<typeof Response>[0], init);
 }
 
-export function registerFiles(app: Hono, db: DatabaseSync, files: FileStore): void {
+export function registerFiles(app: Hono, db: DatabaseSync, files: FileStore, ageSecret: string): void {
   // Covers are open to everyone, for every rating, but only covers some book has.
   app.get('/covers/:name', async (c) => {
     const m = COVER_NAME.exec(c.req.param('name'));
@@ -87,7 +109,7 @@ export function registerFiles(app: Hono, db: DatabaseSync, files: FileStore): vo
     if (book === null) return renderNotFound(c);
     const sha = book[fmt].sha;
     if (book.ageRating === '0+') return c.redirect(`/files/${sha}.${fmt}`, 302);
-    const gate = requireAge(c, book.ageRating);
+    const gate = requireAge(c, book.ageRating, ageSecret);
     if (gate !== null) return gate;
     return sendFile(c, files.path(sha, fmt), fmt, {
       'Cache-Control': GATED_CACHE,

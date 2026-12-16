@@ -1,5 +1,5 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
-import type { AgeRating, AiInvolvement } from '../storage/manifest-types.js';
+import type { AgeRating, AiInvolvement, ManifestParagraph } from '../storage/manifest-types.js';
 
 export const PAGE_SIZE = 24;
 const MAX_TERMS = 8;
@@ -341,4 +341,36 @@ export function fileOwner(db: DatabaseSync, sha: string, kind: 'epub' | 'pdf'): 
 /** Whether some book has this cover (sha and extension). */
 export function hasCover(db: DatabaseSync, sha: string, ext: 'jpg' | 'png'): boolean {
   return db.prepare('select 1 from books where cover_sha = ? and cover_ext = ? limit 1').get(sha, ext) !== undefined;
+}
+
+/** How many sections a book has; 0 for an unknown book. */
+export function sectionCount(db: DatabaseSync, id: string): number {
+  const r = db.prepare('select count(*) as n from sections where edition_id = ?').get(id);
+  return Number(r?.n ?? 0);
+}
+
+export interface ReaderSection {
+  title: string;
+  /** Only on the first section of a part whose title is not blank, as in the contents. */
+  partTitle?: string;
+  paragraphs: ManifestParagraph[];
+}
+
+/** Section `n` (1-based position) of a book with its paragraphs, or null. */
+export function getSection(db: DatabaseSync, id: string, n: number): ReaderSection | null {
+  const r = db
+    .prepare('select part_position, part_title, title, body_json from sections where edition_id = ? and position = ?')
+    .get(id, n);
+  if (r === undefined) return null;
+  const section: ReaderSection = {
+    title: String(r.title),
+    paragraphs: JSON.parse(String(r.body_json)) as ManifestParagraph[],
+  };
+  const partTitle = r.part_title === null ? '' : String(r.part_title).trim();
+  const previous = db
+    .prepare('select part_position from sections where edition_id = ? and position = ?')
+    .get(id, n - 1);
+  const firstOfPart = previous === undefined || Number(previous.part_position) !== Number(r.part_position);
+  if (firstOfPart && partTitle !== '') section.partTitle = partTitle;
+  return section;
 }

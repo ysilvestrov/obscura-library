@@ -1,0 +1,69 @@
+import type { DatabaseSync } from 'node:sqlite';
+import type { Hono } from 'hono';
+import type { ManifestRun } from '../storage/manifest-types.js';
+import { requireAge } from './age-gate.js';
+import { Layout } from './layout.js';
+import { renderNotFound, renderPage } from './pages.js';
+import { type BookPage, getBook, getSection, type ReaderSection, sectionCount } from './queries.js';
+
+// A section number as written in a link: a positive integer with no sign, leading zero,
+// exponent or fraction.
+const SECTION_NUMBER = /^[1-9][0-9]*$/;
+
+// Bold outside, italic inside; the text is always a child, so it is escaped.
+function Run({ run }: { run: ManifestRun }) {
+  const inner = run.italic ? <em>{run.text}</em> : run.text;
+  return <>{run.bold ? <strong>{inner}</strong> : inner}</>;
+}
+
+function ReaderView({ book, section, n, count }: { book: BookPage; section: ReaderSection; n: number; count: number }) {
+  const read = (k: number) => `/books/${book.editionId}/read/${k}`;
+  return (
+    <>
+      <article class="reader">
+        <p class="meta">
+          <a href={`/books/${book.editionId}`}>{book.title}</a>
+        </p>
+        {section.partTitle === undefined ? null : <h2>{section.partTitle}</h2>}
+        <h3>{section.title}</h3>
+        {section.paragraphs.map((p) => (
+          <p>
+            {p.map((run) => (
+              <Run run={run} />
+            ))}
+          </p>
+        ))}
+      </article>
+      <nav class="reader-nav" aria-label="Розділи книжки">
+        {n > 1 ? <a href={read(n - 1)}>← Попередній</a> : null}
+        <a href={`/books/${book.editionId}#toc`}>Зміст</a>
+        {n < count ? <a href={read(n + 1)}>Наступний →</a> : null}
+      </nav>
+    </>
+  );
+}
+
+export function registerReader(app: Hono, db: DatabaseSync, ageSecret: string): void {
+  // An unknown book is 404; a 16+ or 18+ book goes through the age gate before anything else
+  // is shown, then a section number outside 1..count is 404.
+  app.get('/books/:id/read/:n', (c) => {
+    const book = getBook(db, c.req.param('id'));
+    if (book === null) return renderNotFound(c);
+    if (book.ageRating !== '0+') {
+      const gate = requireAge(c, book.ageRating, ageSecret);
+      if (gate !== null) return gate;
+    }
+    const raw = c.req.param('n');
+    const count = sectionCount(db, book.editionId);
+    const n = SECTION_NUMBER.test(raw) ? Number(raw) : 0;
+    if (n < 1 || n > count) return renderNotFound(c);
+    const section = getSection(db, book.editionId, n);
+    if (section === null) return renderNotFound(c);
+    return renderPage(
+      c,
+      <Layout title={`${section.title} — ${book.title}`} noindex={book.ageRating !== '0+'}>
+        <ReaderView book={book} section={section} n={n} count={count} />
+      </Layout>,
+    );
+  });
+}

@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { contentDisposition } from '../../src/site/files.js';
 import { fileOwner } from '../../src/site/queries.js';
@@ -110,8 +111,9 @@ describe('GET /files/:name', () => {
     expect(res.headers.get('content-length')).toBe(String(EPUB.length));
     expect(res.headers.get('cache-control')).toBe('public, max-age=86400');
     // «Дитяча» in UTF-8, encoded by hand: Д D0 94, и D0 B8, т D1 82, я D1 8F, ч D1 87, а D0 B0.
+    // Fallback by the KMU table: Д d, и y, т t, я ia, ч ch, а a; capital first letter kept.
     expect(res.headers.get('content-disposition')).toBe(
-      `attachment; filename="_.epub"; filename*=UTF-8''%D0%94%D0%B8%D1%82%D1%8F%D1%87%D0%B0.epub`,
+      `attachment; filename="Dytiacha.epub"; filename*=UTF-8''%D0%94%D0%B8%D1%82%D1%8F%D1%87%D0%B0.epub`,
     );
   });
 
@@ -124,11 +126,12 @@ describe('GET /files/:name', () => {
     expect(res.headers.get('content-disposition')).toBe(`attachment; filename="Book.pdf"; filename*=UTF-8''Book.pdf`);
   });
 
-  it('encodes «Відьма: «Місто»» in filename*', async () => {
+  // Fallback: Відьма → Vidma (ь drops), «Місто» → Misto (the guillemets go), ': ' stays.
+  it('encodes «Відьма: «Місто»» in filename* and transliterates the fallback', async () => {
     await publish(site, { title: 'Відьма: «Місто»', age_rating: '0+' });
     const res = await get(`/files/${EPUB_SHA}.epub`);
     expect(res.headers.get('content-disposition')).toBe(
-      `attachment; filename="_: _.epub"; filename*=UTF-8''%D0%92%D1%96%D0%B4%D1%8C%D0%BC%D0%B0%3A%20%C2%AB%D0%9C%D1%96%D1%81%D1%82%D0%BE%C2%BB.epub`,
+      `attachment; filename="Vidma: Misto.epub"; filename*=UTF-8''%D0%92%D1%96%D0%B4%D1%8C%D0%BC%D0%B0%3A%20%C2%AB%D0%9C%D1%96%D1%81%D1%82%D0%BE%C2%BB.epub`,
     );
   });
 
@@ -138,7 +141,7 @@ describe('GET /files/:name', () => {
     const before = await get(`/files/${EPUB_SHA}.epub`);
     expect(before.status).toBe(200);
     expect(before.headers.get('content-disposition')).toBe(
-      `attachment; filename="_.epub"; filename*=UTF-8''%D0%94%D0%B8%D1%82%D1%8F%D1%87%D0%B0.epub`,
+      `attachment; filename="Dytiacha.epub"; filename*=UTF-8''%D0%94%D0%B8%D1%82%D1%8F%D1%87%D0%B0.epub`,
     );
     await unpublish(site, child);
     expect((await get(`/files/${EPUB_SHA}.epub`)).status).toBe(404);
@@ -214,7 +217,31 @@ describe('contentDisposition', () => {
   });
 
   it('replaces control characters and collapses runs of replacements', () => {
-    expect(contentDisposition('Я\r\nB', 'pdf')).toBe(`attachment; filename="_B.pdf"; filename*=UTF-8''%D0%AF%0D%0AB.pdf`);
+    // Я at the start of a word is ya; CR LF become one _.
+    expect(contentDisposition('Я\r\nB', 'pdf')).toBe(`attachment; filename="Ya_B.pdf"; filename*=UTF-8''%D0%AF%0D%0AB.pdf`);
+  });
+
+  it('transliterates each Cyrillic word, keeping ASCII as it is', () => {
+    // Щ at a word start is shch, е e; р r, а a, з z.
+    expect(contentDisposition('Ще раз, Book 2', 'epub')).toBe(
+      `attachment; filename="Shche raz, Book 2.epub"; filename*=UTF-8''%D0%A9%D0%B5%20%D1%80%D0%B0%D0%B7%2C%20Book%202.epub`,
+    );
+  });
+
+  it('a run with nothing to transliterate becomes one _', () => {
+    // 日 E6 97 A5, 本 E6 9C AC.
+    expect(contentDisposition('日本', 'epub')).toBe(`attachment; filename="_.epub"; filename*=UTF-8''%E6%97%A5%E6%9C%AC.epub`);
+  });
+});
+
+describe('a file missing on disk', () => {
+  it('is the HTML 404, not a 500', async () => {
+    await publish(site, { title: 'Book', age_rating: '0+' });
+    fs.unlinkSync(site.files.path(EPUB_SHA, 'epub'));
+    const res = await get(`/files/${EPUB_SHA}.epub`);
+    expect(res.status).toBe(404);
+    expect(new TextDecoder().decode(res.body)).toContain('<h1>Сторінку не знайдено</h1>');
+    expect(site.lines).toEqual([]);
   });
 });
 

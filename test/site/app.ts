@@ -34,10 +34,11 @@ export function siteApp(env: Record<string, string> = ENV) {
   const lines: LogLine[] = [];
   const log = pino({ level: 'error' }, { write: (s: string) => lines.push(JSON.parse(s)) });
   let clock = 0;
+  const files = new FileStore(path.join(dir, 'files'));
   const app = createApp({
     config: loadConfig({ ...env, DATA_DIR: dir }),
     db,
-    files: new FileStore(path.join(dir, 'files')),
+    files,
     log,
     now: () => new Date(clock),
     publicDir: REPO_PUBLIC,
@@ -49,5 +50,5 @@ export function siteApp(env: Record<string, string> = ENV) {
     db.close();
     fs.rmSync(dir, { recursive: true, force: true });
   };
-  return { app, db, lines, tick, close };
+  return { app, db, files, lines, tick, close };
 }
