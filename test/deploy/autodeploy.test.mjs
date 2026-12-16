@@ -44,6 +44,8 @@ function harness(overrides = {}, initial = baseline()) {
   return { deps, calls, args, state: () => structuredClone(state) };
 }
 
+const queue = (answers) => async () => answers.shift();
+
 const head = ['lock', 'readState', 'paused', 'prune', 'main', 'approved', 'stage', 'main', 'saveState'];
 
 it('deploys with only lock, state, CI, stage, switch, restart, observe and prune effects', async () => {
@@ -63,7 +65,7 @@ it('has no data-reset dependency in the deployer or the installed entry point', 
 });
 
 it('rolls back a failed candidate with stop, switch, restart and baseline observation only', async () => {
-  const h = harness({ observe: async (candidate) => candidate === old });
+  const h = harness({ observe: queue([false, true]) });
   expect(await deployCandidate(h.deps)).toBe('rolled-back');
   expect(h.calls).toEqual([
     ...head,
@@ -199,7 +201,7 @@ it('keeps the recovery phase when the baseline is not ready after rollback', asy
 });
 
 it('prunes a failed release, keeping settled and previous', async () => {
-  const h = harness({ observe: async (candidate) => candidate === old }, { ...baseline(), previousSHA: previous });
+  const h = harness({ observe: queue([false, true]) }, { ...baseline(), previousSHA: previous });
   expect(await deployCandidate(h.deps)).toBe('rolled-back');
   expect(h.args.filter(([n]) => n === 'prune').at(-1)).toEqual(['prune', [old, previous]]);
 });
