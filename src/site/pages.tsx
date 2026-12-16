@@ -72,6 +72,18 @@ export function BadRequestPage() {
   );
 }
 
+export function ForbiddenPage() {
+  return (
+    <Layout title="Запит відхилено" noindex={true}>
+      <h1>Запит відхилено</h1>
+      <p>
+        Форму надіслано з іншого сайту. Відкрийте сторінку тут і спробуйте ще раз. <a href="/">До каталогу</a>
+      </p>
+    </Layout>
+  );
+}
+
+export const renderForbidden = (c: Context) => renderPage(c, <ForbiddenPage />, 403);
 export const renderBadRequest = (c: Context) => renderPage(c, <BadRequestPage />, 400);
 export const renderNotFound = (c: Context) => renderPage(c, <NotFoundPage />, 404);
 export const renderServerError = (c: Context) => renderPage(c, <ServerErrorPage />, 500);

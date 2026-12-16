@@ -1,9 +1,10 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Context, Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { getCookie } from 'hono/cookie';
 import type { AgeRating } from '../storage/manifest-types.js';
 import { Layout } from './layout.js';
-import { renderBadRequest, renderPage } from './pages.js';
+import { renderBadRequest, renderForbidden, renderPage } from './pages.js';
 
 export type AgeLevel = 16 | 18;
 
@@ -93,14 +94,43 @@ function AgePage({ next }: { next: string }) {
   );
 }
 
-export function registerAge(app: Hono, secret: string): void {
+/** The largest form POST /age reads; the form itself is well under 600 bytes. */
+export const AGE_BODY_LIMIT = 2048;
+
+/**
+ * Whether a POST comes from this site's own page: `Sec-Fetch-Site` `same-origin` or `none`;
+ * without that header, an `Origin` equal to the site's origin, or no `Origin` at all (old
+ * clients send neither). `same-site` and every other value, a foreign or `null` Origin are
+ * refused.
+ */
+export function fromThisSite(secFetchSite: string | undefined, origin: string | undefined, siteOrigin: string): boolean {
+  if (secFetchSite !== undefined) return secFetchSite === 'same-origin' || secFetchSite === 'none';
+  return origin === undefined || origin === siteOrigin;
+}
+
+export function registerAge(app: Hono, secret: string, publicBaseUrl: string): void {
+  const siteOrigin = new URL(publicBaseUrl).origin;
+
   app.get('/age', (c) => renderPage(c, <AgePage next={safeNext(c.req.query('next'))} />));
 
-  app.post('/age', async (c) => {
-    const body = await c.req.parseBody();
-    const level = body.level === '16' ? 16 : body.level === '18' ? 18 : null;
-    if (level === null) return renderBadRequest(c);
-    c.header('Set-Cookie', `${COOKIE}=${signAge(secret, level)}; ${COOKIE_ATTRIBUTES}`);
-    return c.redirect(safeNext(body.next), 303);
-  });
+  // The origin check comes before the body is read; a body over the limit (by Content-Length
+  // or by the bytes of a stream) is the HTML 400.
+  app.post(
+    '/age',
+    async (c, next) => {
+      if (!fromThisSite(c.req.header('sec-fetch-site'), c.req.header('origin'), siteOrigin)) return renderForbidden(c);
+      await next();
+    },
+    bodyLimit({ maxSize: AGE_BODY_LIMIT, onError: (c) => renderBadRequest(c) }),
+    async (c) => {
+      const body = await c.req.parseBody();
+      const level = body.level === '16' ? 16 : body.level === '18' ? 18 : null;
+      if (level === null) return renderBadRequest(c);
+      // A confirmed 18 is never lowered to 16: the cookie stays as it is.
+      if (readAge(secret, getCookie(c, COOKIE)) <= level) {
+        c.header('Set-Cookie', `${COOKIE}=${signAge(secret, level)}; ${COOKIE_ATTRIBUTES}`);
+      }
+      return c.redirect(safeNext(body.next), 303);
+    },
+  );
 }

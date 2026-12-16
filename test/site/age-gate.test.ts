@@ -33,13 +33,36 @@ const get = async (url: string, headers: Record<string, string> = {}) => {
   };
 };
 
-const postAge = async (fields: Record<string, string>) => {
+const FORM = 'application/x-www-form-urlencoded';
+
+const postAge = async (fields: Record<string, string>, headers: Record<string, string> = {}) => postRaw(String(new URLSearchParams(fields)), headers);
+
+const postRaw = async (body: string | ReadableStream<Uint8Array>, headers: Record<string, string> = {}) => {
   const res = await site.app.request('/age', {
     method: 'POST',
-    body: new URLSearchParams(fields),
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-  });
+    body,
+    headers: { 'content-type': FORM, ...headers },
+    duplex: 'half',
+  } as RequestInit);
   return { status: res.status, location: res.headers.get('location'), cookie: res.headers.get('set-cookie'), html: await res.text() };
+};
+
+// A valid form padded with an extra field to exactly `size` bytes.
+const padded = (size: number) => {
+  const head = 'level=18&next=%2F&pad=';
+  return head + 'x'.repeat(size - head.length);
+};
+
+// A stream of the body in two chunks and no Content-Length, as a chunked upload arrives.
+const streamOf = (text: string) => {
+  const bytes = new TextEncoder().encode(text);
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(bytes.slice(0, 1000));
+      controller.enqueue(bytes.slice(1000));
+      controller.close();
+    },
+  });
 };
 
 describe('signAge', () => {
@@ -169,6 +192,84 @@ describe('POST /age', () => {
     const res = await postAge({ next: '/' });
     expect(res.status).toBe(400);
     expect(res.cookie).toBeNull();
+  });
+});
+
+describe('POST /age body limit', () => {
+  it('a 2048-byte form is accepted', async () => {
+    const res = await postRaw(padded(2048), { 'content-length': '2048' });
+    expect(res.status).toBe(303);
+    expect(res.cookie).toBe(`age_ok=18.${SIG_ENV_18}; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax`);
+  });
+
+  it('a 3 KB form with Content-Length is the HTML 400 with no cookie', async () => {
+    const res = await postRaw(padded(3072), { 'content-length': '3072' });
+    expect(res.status).toBe(400);
+    expect(res.cookie).toBeNull();
+    expect(res.html).toContain('<h1>Некоректний запит</h1>');
+  });
+
+  it('a 3 KB streamed form without Content-Length is the HTML 400 with no cookie and no error logged', async () => {
+    site.lines.length = 0;
+    const res = await postRaw(streamOf(padded(3072)));
+    expect(res.status).toBe(400);
+    expect(res.cookie).toBeNull();
+    expect(res.html).toContain('<h1>Некоректний запит</h1>');
+    expect(site.lines).toEqual([]);
+  });
+
+  it('a 2048-byte streamed form is accepted', async () => {
+    const res = await postRaw(streamOf(padded(2048)));
+    expect(res.status).toBe(303);
+    expect(res.location).toBe('/');
+  });
+});
+
+describe('POST /age from another site', () => {
+  it.each([
+    ['Sec-Fetch-Site: cross-site', { 'sec-fetch-site': 'cross-site' }],
+    ['Sec-Fetch-Site: same-site', { 'sec-fetch-site': 'same-site' }],
+    ['a foreign Origin', { origin: 'https://evil.example' }],
+    ['Origin: null', { origin: 'null' }],
+    ['the site origin on another port', { origin: 'https://obscurabooks.com:8443' }],
+    ['the site origin over http', { origin: 'http://obscurabooks.com' }],
+  ])('%s is the HTML 403 with noindex and no cookie', async (_name, headers) => {
+    const res = await postAge({ level: '18', next: '/' }, headers);
+    expect(res.status).toBe(403);
+    expect(res.cookie).toBeNull();
+    expect(res.location).toBeNull();
+    expect(res.html).toContain('<h1>Запит відхилено</h1>');
+    expect(res.html).toContain('<meta name="robots" content="noindex"/>');
+  });
+
+  it.each([
+    ['Sec-Fetch-Site: same-origin', { 'sec-fetch-site': 'same-origin' }],
+    ['Sec-Fetch-Site: none', { 'sec-fetch-site': 'none' }],
+    ['the site Origin without Sec-Fetch-Site', { origin: 'https://obscurabooks.com' }],
+    ['neither header (an old client)', {}],
+  ])('%s sets the cookie', async (_name, headers) => {
+    const res = await postAge({ level: '18', next: '/' }, headers);
+    expect(res.status).toBe(303);
+    expect(res.cookie).toBe(`age_ok=18.${SIG_ENV_18}; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax`);
+  });
+});
+
+describe('POST /age never lowers the confirmed age', () => {
+  it('a valid 18 cookie and level 16 keep 18: no Set-Cookie', async () => {
+    const res = await postAge({ level: '16', next: '/x' }, { cookie: COOKIE_18 });
+    expect(res.status).toBe(303);
+    expect(res.location).toBe('/x');
+    expect(res.cookie).toBeNull();
+  });
+
+  it('a foreign 18 cookie and level 16 set 16', async () => {
+    const res = await postAge({ level: '16', next: '/' }, { cookie: FOREIGN_18 });
+    expect(res.cookie).toBe(`age_ok=16.${SIG_ENV_16}; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax`);
+  });
+
+  it('a valid 16 cookie and level 18 raise it to 18', async () => {
+    const res = await postAge({ level: '18', next: '/' }, { cookie: COOKIE_16 });
+    expect(res.cookie).toBe(`age_ok=18.${SIG_ENV_18}; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax`);
   });
 });
 

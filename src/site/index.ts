@@ -44,7 +44,7 @@ export function registerSite(app: Hono, deps: AppDeps): void {
   registerBook(app, deps.db, deps.config.publicBaseUrl);
   registerFiles(app, deps.db, deps.files, deps.config.ageSecret);
   registerReader(app, deps.db, deps.config.ageSecret);
-  registerAge(app, deps.config.ageSecret);
+  registerAge(app, deps.config.ageSecret, deps.config.publicBaseUrl);
   registerDiscovery(app, deps.db, deps.config.publicBaseUrl);
 
   app.notFound((c) => (isCorePath(c.req.path) ? c.text('404 Not Found', 404) : renderNotFound(c)));
