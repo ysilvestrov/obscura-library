@@ -1,5 +1,5 @@
-// Fixed-window limit for the publish endpoint: one window per process, since there
-// is a single publisher. Every request counts, including rejected ones.
+// Fixed-window counter for the publish endpoint, one per process (a single
+// publisher). The routes keep two: failed token checks, and authenticated requests.
 export class RateLimit {
   private windowStart = Number.NEGATIVE_INFINITY;
   private count = 0;

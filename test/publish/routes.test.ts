@@ -63,6 +63,14 @@ let files: FileStore;
 let lines: string[];
 let clock: number;
 let app: Hono;
+let build: (store: FileStore) => Hono;
+
+/** A store whose gc always fails, as a full or read-only disk would make it. */
+class FailingGcStore extends FileStore {
+  override async gc(): Promise<string[]> {
+    throw new Error('gc boom');
+  }
+}
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'obscura-pub-'));
@@ -78,7 +86,8 @@ beforeEach(() => {
     PUBLIC_BASE_URL: 'https://obscurabooks.com',
   });
   const log = pino({ base: null, timestamp: false }, { write: (s: string) => void lines.push(s) });
-  app = createApp({ config, db, files, log, now: () => new Date(clock) });
+  build = (store) => createApp({ config, db, files: store, log, now: () => new Date(clock) });
+  app = build(files);
 });
 
 afterEach(() => {
@@ -441,20 +450,77 @@ describe('DELETE /api/books/:id', () => {
 });
 
 describe('rate limit', () => {
-  it('answers the 11th request in a minute with 429, and lets requests through in the next window', async () => {
+  const bad = { authorization: `Bearer ${'ef'.repeat(32)}` };
+
+  it('answers bad tokens with 401 ten times a minute, then 429; the window resets after 60 s', async () => {
     const statuses: number[] = [];
-    for (let i = 0; i < 11; i++) statuses.push((await del()).status);
-    expect(statuses).toEqual([404, 404, 404, 404, 404, 404, 404, 404, 404, 404, 429]);
+    for (let i = 0; i < 11; i++) statuses.push((await del(ID, bad)).status);
+    expect(statuses).toEqual([401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 429]);
+    expect((await put(new FormData(), ID, {})).status).toBe(429);
+    clock += 59_999;
+    expect((await del(ID, bad)).status).toBe(429);
+    clock = T1.getTime() + 60_000;
+    expect((await del(ID, bad)).status).toBe(401);
+  });
+
+  it('never blocks a valid token because of failed attempts', async () => {
+    for (let i = 0; i < 11; i++) await del(ID, bad);
+    expect((await put(pkg().form)).status).toBe(201);
+  });
+
+  it('answers the 11th authenticated request in a minute with 429, PUT and DELETE together', async () => {
+    const statuses: number[] = [];
+    statuses.push((await put(pkg().form)).status);
+    for (let i = 0; i < 9; i++) statuses.push((await del('0b7e2a52-6f0e-4a8e-9d0c-000000000000')).status);
+    statuses.push((await del()).status);
+    expect(statuses).toEqual([201, 404, 404, 404, 404, 404, 404, 404, 404, 404, 429]);
+    expect(rows('select edition_id from books')).toEqual([{ edition_id: ID }]);
     clock += 59_999;
     expect((await del()).status).toBe(429);
     clock = T1.getTime() + 60_000;
-    expect((await del()).status).toBe(404);
+    expect((await del()).status).toBe(204);
   });
 
-  it('counts PUT and DELETE in one window and checks it before the token', async () => {
-    for (let i = 0; i < 5; i++) await del();
-    for (let i = 0; i < 5; i++) await put(new FormData(), ID, {});
-    expect((await put(new FormData(), ID, {})).status).toBe(429);
+  it('does not count authenticated requests against the failed-auth window', async () => {
+    for (let i = 0; i < 10; i++) await del();
+    expect((await del(ID, bad)).status).toBe(401);
+  });
+});
+
+describe('gc failure', () => {
+  const gcLine = { level: 50, event: 'gc_failed', error: 'gc boom' };
+
+  it('keeps a successful publication 201 and logs the gc failure', async () => {
+    app = build(new FailingGcStore(filesDir));
+    const { form, manifestBytes } = pkg();
+    const res = await put(form);
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({
+      url: `https://obscurabooks.com/books/${ID}`,
+      updated_at: '2026-12-01T10:00:00.000Z',
+      package_sha256: sha(manifestBytes),
+    });
+    expect(rows('select title from books')).toEqual([{ title: 'Нічний ліс' }]);
+    expect(lines.map((l) => JSON.parse(l))).toEqual([gcLine]);
+  });
+
+  it('keeps a successful removal 204 and logs the gc failure', async () => {
+    expect((await put(pkg().form)).status).toBe(201);
+    app = build(new FailingGcStore(filesDir));
+    expect((await del()).status).toBe(204);
+    expect(rows('select edition_id from books')).toEqual([]);
+    expect(lines.map((l) => JSON.parse(l))).toEqual([gcLine]);
+  });
+
+  it('lets the database error through when both the commit and gc fail', async () => {
+    app = build(new FailingGcStore(filesDir));
+    db.exec(`create trigger fail_boom before insert on sections when new.title = 'boom'
+             begin select raise(abort, 'boom'); end`);
+    const boom = { parts: [{ sections: [{ title: 'boom', paragraphs: [] }] }] };
+    const res = await put(pkg({ overrides: boom }).form);
+    expect(res.status).toBe(500);
+    expect(rows('select edition_id from books')).toEqual([]);
+    expect(lines.map((l) => JSON.parse(l))).toEqual([gcLine]);
   });
 });
 

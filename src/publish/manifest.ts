@@ -18,9 +18,9 @@ export const ManifestSchema = z
     title: z.string().min(1).max(300),
     language: z.string().max(8).regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,4})?$/),
     annotation: z.string().max(5000),
-    authors: z.array(z.object({ display_name: z.string() })).min(1).max(20),
+    authors: z.array(z.object({ display_name: z.string().min(1) })).min(1).max(20),
     genres: z
-      .array(z.object({ code: z.string(), label_uk: z.string(), label_en: z.string() }))
+      .array(z.object({ code: z.string().min(1), label_uk: z.string(), label_en: z.string() }))
       .max(10),
     age_rating: z.enum(['0+', '16+', '18+']),
     ai_involvement: z.enum(['manual', 'assisted', 'generated', 'unknown']),

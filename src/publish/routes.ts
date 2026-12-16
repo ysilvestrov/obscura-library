@@ -40,19 +40,33 @@ function manifestError(c: Context, issues: Issue[]) {
 }
 
 export function registerPublishRoutes(app: Hono, deps: PublishDeps): void {
-  const limit = new RateLimit(10, 60_000, deps.now);
+  // Two windows, so a stranger with a bad token cannot lock the publisher out.
+  const failedAuth = new RateLimit(10, 60_000, deps.now);
+  const authenticated = new RateLimit(10, 60_000, deps.now);
   const mutex = new Mutex();
   const expected = digest(`Bearer ${deps.config.publishToken}`);
   const baseUrl = deps.config.publicBaseUrl.replace(/\/+$/, '');
 
-  // Rate limit → token → edition_id, before any byte of the body is read.
+  // Removing unreferenced files is housekeeping: after a commit its failure is logged,
+  // not returned, and it never replaces an earlier error (the next gc retries).
+  const collectGarbage = async (): Promise<void> => {
+    try {
+      await deps.files.gc(referencedFiles(deps.db));
+    } catch (err) {
+      deps.log.error({ event: 'gc_failed', error: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  // Token (constant time) → the window for its outcome → edition_id, before any byte
+  // of the body is read.
   const guard: MiddlewareHandler<Env> = async (c, next) => {
-    if (!limit.hit()) return c.json({ error: 'rate_limited' }, 429);
     const given = digest(c.req.header('authorization') ?? '');
     if (!timingSafeEqual(given, expected)) {
       deps.log.warn({ event: 'publish_auth_failed', ip: remoteAddress(c) });
+      if (!failedAuth.hit()) return c.json({ error: 'rate_limited' }, 429);
       return c.json({ error: 'unauthorized' }, 401);
     }
+    if (!authenticated.hit()) return c.json({ error: 'rate_limited' }, 429);
     const id = c.req.param('id')?.toLowerCase() ?? '';
     if (!UUID.test(id)) return c.json({ error: 'edition_id' }, 400);
     c.set('editionId', id);
@@ -119,7 +133,7 @@ export function registerPublishRoutes(app: Hono, deps: PublishDeps): void {
         return { status: existing ? (200 as const) : (201 as const), updatedAt };
       } finally {
         // After the commit (or a failure), still under the lock: drop files nobody references.
-        await deps.files.gc(referencedFiles(deps.db));
+        await collectGarbage();
       }
     });
     return c.json({ url, updated_at: result.updatedAt, package_sha256: packageSha }, result.status);
@@ -129,7 +143,7 @@ export function registerPublishRoutes(app: Hono, deps: PublishDeps): void {
     const id = c.get('editionId');
     const removed = await mutex.run(async () => {
       const found = deleteBook(deps.db, id);
-      await deps.files.gc(referencedFiles(deps.db));
+      await collectGarbage();
       return found;
     });
     return removed ? c.body(null, 204) : c.json({ error: 'not_found' }, 404);

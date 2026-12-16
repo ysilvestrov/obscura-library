@@ -27,6 +27,16 @@ describe('ManifestSchema', () => {
     expect(parse(makeManifest({ authors: Array.from({ length: 21 }, () => author) }))).toBe(false);
   });
 
+  it('accepts a one-character display_name and rejects an empty one', () => {
+    expect(parse(makeManifest({ authors: [{ display_name: 'А' }] }))).toBe(true);
+    expect(parse(makeManifest({ authors: [{ display_name: '' }] }))).toBe(false);
+  });
+
+  it('accepts a one-character genre code and rejects an empty one', () => {
+    expect(parse(makeManifest({ genres: [{ code: 'a', label_uk: 'Ж', label_en: 'G' }] }))).toBe(true);
+    expect(parse(makeManifest({ genres: [{ code: '', label_uk: 'Ж', label_en: 'G' }] }))).toBe(false);
+  });
+
   it('accepts 0 and 10 genres and rejects 11', () => {
     const genre = (i: number) => ({ code: `g${i}`, label_uk: 'Ж', label_en: 'G' });
     expect(parse(makeManifest({ genres: [] }))).toBe(true);
