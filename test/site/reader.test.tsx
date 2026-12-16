@@ -79,7 +79,7 @@ describe('queries', () => {
 });
 
 describe('GET /books/:id/read/:n', () => {
-  it('shows the part heading over the first section of a part, the section and its runs', async () => {
+  it('shows the part label over the first section of a part, the section and its runs', async () => {
     const id = await publishBook();
     const res = await get(`/books/${id}/read/3`);
     expect(res.status).toBe(200);
@@ -88,18 +88,18 @@ describe('GET /books/:id/read/:n', () => {
     expect(res.html).toContain(
       '<article class="reader"><p class="meta"><a href="/books/' +
         id +
-        '">Нічний ліс</a></p><h2>Частина друга</h2><h3>Розділ 3</h3>' +
+        '">Нічний ліс</a></p><p class="part">Частина друга</p><h1>Розділ 3</h1>' +
         '<p>Був <strong><em>жирний</em></strong> і <strong>тільки</strong></p><p><em>Курсив</em></p>',
     );
     expect(res.html).not.toContain('noindex');
   });
 
-  it('the second section of a part has no part heading', async () => {
+  it('the second section of a part has no part label', async () => {
     const id = await publishBook();
     const res = await get(`/books/${id}/read/4`);
     expect(res.status).toBe(200);
-    expect(res.html).toContain('<h3>Розділ 4</h3><p>Кінець.</p>');
-    expect(res.html).not.toContain('<h2>');
+    expect(res.html).toContain('<h1>Розділ 4</h1><p>Кінець.</p>');
+    expect(res.html).not.toContain('class="part"');
   });
 
   it('navigation links the neighbours and the contents', async () => {
@@ -138,6 +138,27 @@ describe('GET /books/:id/read/:n', () => {
     expect((await get('/books/00000000-0000-4000-8000-ffffffffffff/read/1')).status).toBe(404);
   });
 
+  // The id is written out with hex letters; the redirect comes before the lookup, so the
+  // book need not exist.
+  it('an upper-case id is a 301 to the lower-case one', async () => {
+    const res = await get('/books/0B7E2A52-6F0E-4A8E-9D0C-1F2A3B4C5D6E/read/2');
+    expect(res.status).toBe(301);
+    expect(res.location).toBe('/books/0b7e2a52-6f0e-4a8e-9d0c-1f2a3b4c5d6e/read/2');
+  });
+
+  it('an upper-case id with a malformed section number is 404 without a redirect', async () => {
+    expect(await get('/books/0B7E2A52-6F0E-4A8E-9D0C-1F2A3B4C5D6E/read/01')).toMatchObject({ status: 404, location: null });
+    expect(await get('/books/0B7E2A52-6F0E-4A8E-9D0C-1F2A3B4C5D6E/read/x%0D%0Ay')).toMatchObject({
+      status: 404,
+      location: null,
+    });
+  });
+
+  it('an id that is not a UUID is 404 without a redirect', async () => {
+    expect(await get('/books/ABC/read/1')).toMatchObject({ status: 404, location: null });
+    expect(await get('/books/X%0D%0ALocation:%20evil/read/1')).toMatchObject({ status: 404, location: null });
+  });
+
   it('escapes the section text, titles and part title (focus 2)', async () => {
     const id = await publish(site, {
       title: '<script>alert(1)</script>',
@@ -151,7 +172,7 @@ describe('GET /books/:id/read/:n', () => {
     });
     const res = await get(`/books/${id}/read/1`);
     expect(res.html).toContain('<p>&lt;script&gt;x&lt;/script&gt;<strong>&quot;&gt;&lt;img src=x&gt;</strong></p>');
-    expect(res.html).toContain('<h2>&quot;&gt;&lt;img src=x&gt;</h2><h3>&lt;b&gt;т&lt;/b&gt;</h3>');
+    expect(res.html).toContain('<p class="part">&quot;&gt;&lt;img src=x&gt;</p><h1>&lt;b&gt;т&lt;/b&gt;</h1>');
     expect(res.html).toContain('<title>&lt;b&gt;т&lt;/b&gt; — &lt;script&gt;alert(1)&lt;/script&gt; — Бібліотека Obscura</title>');
     expect(res.html).not.toContain('<script>');
     expect(res.html).not.toContain('<img src=x>');
@@ -164,6 +185,7 @@ describe('age gate on reading (focus 3)', () => {
     const res = await get(`/books/${id}/read/1`);
     expect(res.status).toBe(302);
     expect(res.location).toBe(`/age?next=%2Fbooks%2F${id}%2Fread%2F1`);
+    expect(res.cache).toBe('private, no-store');
   });
 
   it.each([
@@ -181,7 +203,7 @@ describe('age gate on reading (focus 3)', () => {
     const id = await publishBook('18+');
     const res = await get(`/books/${id}/read/1`, { cookie: COOKIE_18 });
     expect(res.status).toBe(200);
-    expect(res.html).toContain('<h3>Розділ 1</h3>');
+    expect(res.html).toContain('<h1>Розділ 1</h1>');
     expect(res.html).toContain('<meta name="robots" content="noindex"/>');
   });
 
@@ -189,7 +211,7 @@ describe('age gate on reading (focus 3)', () => {
     const id = await publishBook('16+');
     const sixteen = await get(`/books/${id}/read/2`, { cookie: COOKIE_16 });
     expect(sixteen.status).toBe(200);
-    expect(sixteen.html).toContain('<h3>Розділ 2</h3>');
+    expect(sixteen.html).toContain('<h1>Розділ 2</h1>');
     expect(sixteen.html).toContain('<meta name="robots" content="noindex"/>');
     const eighteen = await get(`/books/${id}/read/2`, { cookie: COOKIE_18 });
     expect(eighteen.status).toBe(200);

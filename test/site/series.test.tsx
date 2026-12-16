@@ -219,6 +219,16 @@ describe('listSeries and getSeries', () => {
     expect(getSeries(site.db, SLUG)?.title).toBe('Відьми міста');
   });
 
+  it('a card and a book page name the series by its earliest book, as /series does', async () => {
+    await publish(site, { title: 'Перша', cycle_title: 'Відьми міста' });
+    const later = await publish(site, { title: 'Друга', cycle_title: WITCHES, cycle_number: 2 });
+    const [card] = listBooks(site.db, { page: 1 }).items;
+    expect(card?.series).toEqual({ slug: SLUG, title: 'Відьми міста', number: 2 });
+    expect((await get('/')).html).toContain(`Серія: <a href="/series/${SLUG}">Відьми міста</a>`);
+    expect((await get(`/books/${later}`)).html).toContain(`Серія: <a href="/series/${SLUG}">Відьми міста</a>, книга 2`);
+    expect((await get('/')).html).not.toContain(WITCHES);
+  });
+
   it('getSeries gives the cards with their numbers', async () => {
     const id = await publish(site, {
       title: 'Книга',

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { Hono } from 'hono';
+import type { Context, Hono } from 'hono';
 import { AGE_LABELS, aiStatement } from './labels.js';
 import { Layout } from './layout.js';
 import { renderNotFound, renderPage } from './pages.js';
@@ -8,6 +8,18 @@ import { type BookPage, getBook } from './queries.js';
 // The shape of an edition_id in any letter case; anything else is 404 without a redirect, so
 // a decoded path parameter never reaches the Location header.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The check every /books/{edition_id}… route makes before touching the database: null when
+ * the id is a lower-case UUID; the HTML 404 when it is not a UUID; a 301 to
+ * `/books/<lower-case id><rest>` when it is one in another case. `rest` must already be
+ * validated by the caller (it goes into Location as given).
+ */
+export function editionIdGate(c: Context, id: string, rest: string): Response | Promise<Response> | null {
+  if (!UUID.test(id)) return renderNotFound(c);
+  const lower = id.toLowerCase();
+  return lower === id ? null : c.redirect(`/books/${lower}${rest}`, 301);
+}
 
 const DESCRIPTION_LIMIT = 200;
 
@@ -96,16 +108,17 @@ export function registerBook(app: Hono, db: DatabaseSync, publicBaseUrl: string)
   // reading and downloading a 16+ or 18+ book go through the age gate.
   app.get('/books/:id', (c) => {
     const id = c.req.param('id');
-    if (!UUID.test(id)) return renderNotFound(c);
-    const lower = id.toLowerCase();
-    if (lower !== id) return c.redirect(`/books/${lower}`, 301);
+    const canonical = editionIdGate(c, id, '');
+    if (canonical !== null) return canonical;
     const book = getBook(db, id);
     if (book === null) return renderNotFound(c);
+    // A blank annotation gives no description at all rather than an empty one.
+    const description = excerpt(book.annotation);
     return renderPage(
       c,
       <Layout
         title={book.title}
-        description={excerpt(book.annotation)}
+        description={description === '' ? undefined : description}
         og={{ type: 'book', url: `${base}/books/${book.editionId}`, image: `${base}${book.coverUrl}` }}
       >
         <BookView book={book} />

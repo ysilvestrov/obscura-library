@@ -168,6 +168,15 @@ describe('GET /books/:id', () => {
 });
 
 describe('Open Graph', () => {
+  it.each(['', ' \n\t '])('a blank annotation %j gives no description and no og:description', async (annotation) => {
+    const id = await publish(site, { annotation });
+    const { status, html } = await get(`/books/${id}`);
+    expect(status).toBe(200);
+    expect(html).not.toContain('name="description"');
+    expect(html).not.toContain('og:description');
+    expect(html).toContain('<meta property="og:type" content="book"/>');
+  });
+
   it('names the book, its cover, its page and type book', async () => {
     const id = await publish(site, { title: 'Нічний ліс', annotation: 'Коротко.' });
     const { html } = await get(`/books/${id}`);

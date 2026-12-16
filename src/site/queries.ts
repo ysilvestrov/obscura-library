@@ -24,7 +24,10 @@ export interface BookCard {
   ageRating: AgeRating;
   aiInvolvement: AiInvolvement;
   coverUrl: string;
-  /** The book's own series title and number; null when the book is in no series. */
+  /**
+   * The book's series (its title is the series' canonical one, from its earliest book, as on
+   * /series) and the book's own number; null when the book is in no series.
+   */
   series: { slug: string; title: string; number: number | null } | null;
 }
 
@@ -109,8 +112,27 @@ type Row = Record<string, SQLOutputValue>;
 // The publish path stores the series title trimmed; a row the previous release wrote may not be.
 const seriesTitle = (v: SQLOutputValue | undefined) => String(v).trim();
 
+// The canonical title of each series: the trimmed cycle_title of its earliest published book,
+// the same title /series shows.
+function seriesTitles(db: DatabaseSync, slugs: string[]): Map<string, string> {
+  const out = new Map<string, string>();
+  if (slugs.length === 0) return out;
+  const rows = db
+    .prepare(
+      `select cycle_slug, cycle_title from books where cycle_slug in (${slugs.map(() => '?').join(', ')})
+       order by published_at, edition_id`,
+    )
+    .all(...slugs);
+  for (const r of rows) {
+    const slug = String(r.cycle_slug);
+    if (!out.has(slug)) out.set(slug, seriesTitle(r.cycle_title));
+  }
+  return out;
+}
+
 function toCards(db: DatabaseSync, rows: Row[]): BookCard[] {
   const authors = authorsOf(db, rows.map((r) => String(r.edition_id)));
+  const titles = seriesTitles(db, [...new Set(rows.flatMap((r) => (r.cycle_slug === null ? [] : [String(r.cycle_slug)])))]);
   return rows.map((r) => ({
     editionId: String(r.edition_id),
     title: String(r.title),
@@ -123,7 +145,7 @@ function toCards(db: DatabaseSync, rows: Row[]): BookCard[] {
         ? null
         : {
             slug: String(r.cycle_slug),
-            title: seriesTitle(r.cycle_title),
+            title: titles.get(String(r.cycle_slug)) ?? seriesTitle(r.cycle_title),
             number: r.cycle_number === null ? null : Number(r.cycle_number),
           },
   }));
@@ -173,22 +195,27 @@ export function getAuthor(db: DatabaseSync, slug: string): { slug: string; name:
   return r === undefined ? null : { slug: String(r.slug), name: String(r.display_name) };
 }
 
+// A genre's label: the smallest non-blank trimmed label_uk its books give it, else its code.
+const GENRE_LABEL = "min(nullif(trim(label_uk), ''))";
+const labelOr = (label: SQLOutputValue | undefined, code: string) => (label === null || label === undefined ? code : String(label));
+
 /**
  * Genres with at least one book, by label. Codes are free strings from manifests; when books
- * give one code different labels, the smallest label wins, so the choice is stable.
+ * give one code different labels, the smallest non-blank one wins, so the choice is stable;
+ * a code with only blank labels is shown as the code.
  */
 export function listGenres(db: DatabaseSync): { code: string; label: string; books: number }[] {
   return db
-    .prepare('select code, min(label_uk) as label, count(*) as books from book_genres group by code')
+    .prepare(`select code, ${GENRE_LABEL} as label, count(*) as books from book_genres group by code`)
     .all()
-    .map((r) => ({ code: String(r.code), label: String(r.label), books: Number(r.books) }))
+    .map((r) => ({ code: String(r.code), label: labelOr(r.label, String(r.code)), books: Number(r.books) }))
     .sort((x, y) => collator.compare(x.label, y.label) || collator.compare(x.code, y.code));
 }
 
-/** The genre with this code and its label, or null when no book has it. */
+/** The genre with this code and its label (as in listGenres), or null when no book has it. */
 export function getGenre(db: DatabaseSync, code: string): { code: string; label: string } | null {
-  const r = db.prepare('select min(label_uk) as label from book_genres where code = ?').get(code);
-  return r === undefined || r.label === null ? null : { code, label: String(r.label) };
+  const r = db.prepare(`select ${GENRE_LABEL} as label, count(*) as books from book_genres where code = ?`).get(code);
+  return r === undefined || Number(r.books) === 0 ? null : { code, label: labelOr(r.label, code) };
 }
 
 export interface SeriesSummary {
@@ -292,9 +319,9 @@ export function getBook(db: DatabaseSync, id: string): BookPage | null {
   const card = toCards(db, [r])[0] as BookCard;
   // book_genres has no position column; its rowid follows the manifest's insertion order.
   const genres = db
-    .prepare('select code, label_uk from book_genres where edition_id = ? order by rowid')
+    .prepare("select code, nullif(trim(label_uk), '') as label from book_genres where edition_id = ? order by rowid")
     .all(id)
-    .map((g) => ({ code: String(g.code), label: String(g.label_uk) }));
+    .map((g) => ({ code: String(g.code), label: labelOr(g.label, String(g.code)) }));
   const toc: TocEntry[] = [];
   let part: number | null = null;
   for (const s of db

@@ -6,6 +6,7 @@ import type { ReadableStream } from 'node:stream/web';
 import type { Context, Hono } from 'hono';
 import type { FileExt, FileStore } from '../storage/files.js';
 import { requireAge } from './age-gate.js';
+import { editionIdGate } from './book.js';
 import { transliterate } from '../storage/slug.js';
 import { renderNotFound } from './pages.js';
 import { fileOwner, getBook, hasCover } from './queries.js';
@@ -105,7 +106,10 @@ export function registerFiles(app: Hono, db: DatabaseSync, files: FileStore, age
   app.get('/books/:id/download/:fmt', async (c) => {
     const fmt = c.req.param('fmt');
     if (fmt !== 'epub' && fmt !== 'pdf') return renderNotFound(c);
-    const book = getBook(db, c.req.param('id'));
+    const id = c.req.param('id');
+    const canonical = editionIdGate(c, id, `/download/${fmt}`);
+    if (canonical !== null) return canonical;
+    const book = getBook(db, id);
     if (book === null) return renderNotFound(c);
     const sha = book[fmt].sha;
     if (book.ageRating === '0+') return c.redirect(`/files/${sha}.${fmt}`, 302);

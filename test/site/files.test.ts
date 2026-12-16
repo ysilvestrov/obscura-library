@@ -191,6 +191,7 @@ describe('GET /books/:id/download/:fmt', () => {
     const res = await get(`/books/${id}/download/epub`);
     expect(res.status).toBe(302);
     expect(res.headers.get('location')).toBe(`/age?next=%2Fbooks%2F${id}%2Fdownload%2Fepub`);
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
   });
 
   it('a 16+ book without the age cookie redirects to /age, keeping the query in next', async () => {
@@ -205,6 +206,29 @@ describe('GET /books/:id/download/:fmt', () => {
     expect((await get(`/books/${id}/download/mobi`)).status).toBe(404);
     expect((await get(`/books/${id}/download/EPUB`)).status).toBe(404);
     expect((await get('/books/00000000-0000-4000-8000-ffffffffffff/download/epub')).status).toBe(404);
+  });
+
+  // The id is written out with hex letters; the redirect comes before the lookup, so the
+  // book need not exist.
+  it('an upper-case id is a 301 to the lower-case one', async () => {
+    const res = await get('/books/0B7E2A52-6F0E-4A8E-9D0C-1F2A3B4C5D6E/download/pdf');
+    expect(res.status).toBe(301);
+    expect(res.headers.get('location')).toBe('/books/0b7e2a52-6f0e-4a8e-9d0c-1f2a3b4c5d6e/download/pdf');
+  });
+
+  it('an upper-case id with an unknown format is 404 without a redirect', async () => {
+    const res = await get('/books/0B7E2A52-6F0E-4A8E-9D0C-1F2A3B4C5D6E/download/mobi');
+    expect(res.status).toBe(404);
+    expect(res.headers.get('location')).toBeNull();
+  });
+
+  it('an id that is not a UUID is 404 without a redirect', async () => {
+    const plain = await get('/books/ABC/download/epub');
+    expect(plain.status).toBe(404);
+    expect(plain.headers.get('location')).toBeNull();
+    const crlf = await get('/books/X%0D%0ALocation:%20evil/download/epub');
+    expect(crlf.status).toBe(404);
+    expect(crlf.headers.get('location')).toBeNull();
   });
 });
 

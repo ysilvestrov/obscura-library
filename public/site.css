@@ -177,6 +177,20 @@ main {
   line-height: 1.95;
 }
 
+.reader h1 {
+  font-size: 30px;
+}
+
+/* The part's title over its first section: a label, not a heading. */
+.reader .part {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
 .reader-nav {
   display: flex;
   justify-content: space-between;

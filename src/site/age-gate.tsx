@@ -52,11 +52,13 @@ const NEEDED: Record<Exclude<AgeRating, '0+'>, AgeLevel> = { '16+': 16, '18+': 1
 /**
  * The age gate for reading and downloading a 16+ or 18+ book: null when the signed cookie
  * confirms at least the needed age (18 also covers 16+), otherwise the redirect to /age with
- * the current path and query in `next`.
+ * the current path and query in `next`, never cached.
  */
 export function requireAge(c: Context, rating: Exclude<AgeRating, '0+'>, secret: string): Response | null {
   if (readAge(secret, getCookie(c, COOKIE)) >= NEEDED[rating]) return null;
   const url = new URL(c.req.url);
+  // The redirect depends on the reader's cookie, so no cache may keep it.
+  c.header('Cache-Control', 'private, no-store');
   return c.redirect(`/age?next=${encodeURIComponent(url.pathname + url.search)}`, 302);
 }
 

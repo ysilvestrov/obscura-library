@@ -1,6 +1,7 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CSP } from '../../src/site/headers.js';
 import { ENV, siteApp } from './app.js';
+import { EPUB, publish, sha } from './fixtures.js';
 
 const EXACT_CSP =
   "default-src 'self'; img-src 'self'; style-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
@@ -15,9 +16,16 @@ app.get('/api/boom', () => {
   throw new Error('api exploded');
 });
 const withContact = siteApp({ ...ENV, CONTACT_EMAIL: 'library@obscurawriter.com' });
+const gated = siteApp();
+// An 18+ book with a fixed id, so the rows below are static.
+const ADULT = '00000000-0000-4000-8000-00000000a018';
+beforeAll(async () => {
+  await publish(gated, { age_rating: '18+' }, {}, ADULT);
+});
 afterAll(() => {
   close();
   withContact.close();
+  gated.close();
 });
 
 describe('security headers', () => {
@@ -33,6 +41,27 @@ describe('security headers', () => {
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(res.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
     expect(res.headers.get('cache-control')).toBe('private, no-cache');
+  });
+
+  const GET: RequestInit = { method: 'GET' };
+  const AGE_FORM: RequestInit = {
+    method: 'POST',
+    body: 'level=18&next=%2F',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+  };
+  it.each([
+    ['301 to a lower-case id', '/books/0B7E2A52-6F0E-4A8E-9D0C-1F2A3B4C5D6E', GET, 301],
+    ['302 to /age', `/books/${ADULT}/read/1`, GET, 302],
+    ['303 after the age form', '/age', AGE_FORM, 303],
+    ['robots.txt', '/robots.txt', GET, 200],
+    ['sitemap.xml', '/sitemap.xml', GET, 200],
+    ['404 for a gated book file', `/files/${sha(EPUB)}.epub`, GET, 404],
+  ])('%s carries CSP and nosniff', async (_name, url, init, status) => {
+    const res = await gated.app.request(url, init);
+    await res.arrayBuffer();
+    expect(res.status).toBe(status);
+    expect(res.headers.get('content-security-policy')).toBe(EXACT_CSP);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
   });
 
   it('GET /health keeps its JSON and gets no site headers', async () => {

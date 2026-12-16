@@ -174,6 +174,36 @@ describe('GET / filters', () => {
   });
 });
 
+describe('GET / indexing', () => {
+  const NOINDEX = '<meta name="robots" content="noindex"/>';
+
+  it('the bare catalogue, an empty form and ignored values are indexable', async () => {
+    await publish(site);
+    expect((await get('/')).html).not.toContain(NOINDEX);
+    expect((await get('/?q=&author=&series=&genre=&age=&ai=')).html).not.toContain(NOINDEX);
+    expect((await get('/?age=21%2B&ai=robot&page=1')).html).not.toContain(NOINDEX);
+  });
+
+  it.each([
+    '/?q=x',
+    '/?author=nobody',
+    '/?series=nothing',
+    '/?genre=thriller',
+    `/?age=${encodeURIComponent('18+')}`,
+    '/?ai=manual',
+  ])('%s is noindex', async (url) => {
+    await publish(site);
+    expect((await get(url)).html).toContain(NOINDEX);
+  });
+
+  it('page 2 is noindex', async () => {
+    for (let i = 0; i < 25; i++) await publish(site);
+    const res = await get('/?page=2');
+    expect(res.status).toBe(200);
+    expect(res.html).toContain(NOINDEX);
+  });
+});
+
 describe('book cards', () => {
   it('an 18+ card shows the 18+ badge and the AI statement', async () => {
     const id = await publish(site, { title: 'Ніч', age_rating: '18+', ai_involvement: 'assisted' });

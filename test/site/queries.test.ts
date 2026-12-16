@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ftsQuery, getAuthor, listAuthors, listBooks, listGenres } from '../../src/site/queries.js';
+import { ftsQuery, getAuthor, getBook, getGenre, listAuthors, listBooks, listGenres } from '../../src/site/queries.js';
 import { siteApp } from './app.js';
 import { COVER_SHA, publish, unpublish, type Site } from './fixtures.js';
 
@@ -130,6 +130,37 @@ describe('queries over published books', () => {
     expect(listGenres(site.db)).toEqual([
       { code: 'horror', label: 'Жахи', books: 2 },
       { code: 'thriller', label: 'Трилер', books: 1 },
+    ]);
+  });
+
+  it('a blank label falls back to a real label of the code, then to the code itself', async () => {
+    await publish(site, {
+      genres: [
+        { code: 'drama', label_uk: '  ', label_en: 'Drama' },
+        { code: 'horror', label_uk: '', label_en: 'Horror' },
+      ],
+    });
+    await publish(site, { genres: [{ code: 'drama', label_uk: 'Драма', label_en: 'Drama' }] });
+    expect(listGenres(site.db)).toEqual([
+      // The Ukrainian collation puts Cyrillic before Latin.
+      { code: 'drama', label: 'Драма', books: 2 },
+      { code: 'horror', label: 'horror', books: 1 },
+    ]);
+    expect(getGenre(site.db, 'drama')).toEqual({ code: 'drama', label: 'Драма' });
+    expect(getGenre(site.db, 'horror')).toEqual({ code: 'horror', label: 'horror' });
+    expect(getGenre(site.db, 'western')).toBe(null);
+  });
+
+  it('the book page shows the code for a blank label', async () => {
+    const id = await publish(site, {
+      genres: [
+        { code: 'horror', label_uk: ' ', label_en: 'Horror' },
+        { code: 'drama', label_uk: 'Драма', label_en: 'Drama' },
+      ],
+    });
+    expect(getBook(site.db, id)?.genres).toEqual([
+      { code: 'horror', label: 'horror' },
+      { code: 'drama', label: 'Драма' },
     ]);
   });
 });

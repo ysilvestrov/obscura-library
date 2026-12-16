@@ -116,7 +116,7 @@ interface Listing {
   base: string;
   params: Record<string, string | undefined>;
   filter: Omit<BookFilter, 'page'>;
-  page: (cards: Child) => Child;
+  page: (cards: Child, page: number) => Child;
 }
 
 // Shared by the catalogue, author and genre pages: page validation, the 404 past the last
@@ -134,6 +134,7 @@ function renderListing(c: Context, db: DatabaseSync, l: Listing) {
         <Cards items={items} />
         <Pager base={l.base} params={l.params} page={page} pages={pages} />
       </>,
+      page,
     ),
   );
 }
@@ -231,8 +232,14 @@ export function registerCatalog(app: Hono, db: DatabaseSync): void {
       base: '/',
       params: { q, author, series, genre, age, ai },
       filter: { q, author, series, genre, age, ai },
-      page: (cards) => (
-        <Layout title="Каталог" description="Книжки, написані в Obscura: читати онлайн або завантажити.">
+      // Search results, filtered lists and later pages are not for search engines: only the
+      // first page of the whole catalogue is indexed.
+      page: (cards, page) => (
+        <Layout
+          title="Каталог"
+          description="Книжки, написані в Obscura: читати онлайн або завантажити."
+          noindex={page > 1 || [q, author, series, genre, age, ai].some((v) => v !== undefined)}
+        >
           <h1>Каталог</h1>
           <Filters db={db} q={q} author={author} series={series} genre={genre} age={age} ai={ai} />
           {cards}
