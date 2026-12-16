@@ -72,6 +72,13 @@ class FailingGcStore extends FileStore {
   }
 }
 
+/** A store whose put always fails, as an unexpected disk error would make it. */
+class FailingPutStore extends FileStore {
+  override async put(): Promise<void> {
+    throw new Error('put boom');
+  }
+}
+
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'obscura-pub-'));
   filesDir = path.join(dir, 'files');
@@ -481,6 +488,26 @@ describe('rate limit', () => {
     expect((await del()).status).toBe(204);
   });
 
+  it('tells a client with a bad token how many seconds remain in the failed-auth window', async () => {
+    for (let i = 0; i < 10; i++) await del(ID, bad);
+    const first = await del(ID, bad);
+    expect(first.status).toBe(429);
+    expect(first.headers.get('retry-after')).toBe('60');
+    clock += 30_500;
+    expect((await del(ID, bad)).headers.get('retry-after')).toBe('30');
+    clock = T1.getTime() + 59_999;
+    expect((await del(ID, bad)).headers.get('retry-after')).toBe('1');
+  });
+
+  it('tells the publisher how many seconds remain in the authenticated window', async () => {
+    for (let i = 0; i < 10; i++) await del();
+    clock += 1_000;
+    const res = await del();
+    expect(res.status).toBe(429);
+    expect(res.headers.get('retry-after')).toBe('59');
+    expect(await res.json()).toEqual({ error: 'rate_limited' });
+  });
+
   it('does not count authenticated requests against the failed-auth window', async () => {
     for (let i = 0; i < 10; i++) await del();
     expect((await del(ID, bad)).status).toBe(401);
@@ -520,7 +547,28 @@ describe('gc failure', () => {
     const res = await put(pkg({ overrides: boom }).form);
     expect(res.status).toBe(500);
     expect(rows('select edition_id from books')).toEqual([]);
-    expect(lines.map((l) => JSON.parse(l))).toEqual([gcLine]);
+    expect(lines.map((l) => JSON.parse(l))).toEqual([gcLine, { level: 50, event: 'request_failed', error: 'boom' }]);
+  });
+});
+
+describe('author names', () => {
+  it('stores a display_name without its surrounding whitespace', async () => {
+    const overrides = { authors: [{ display_name: '  Олена Щербань \t' }] };
+    expect((await put(pkg({ overrides }).form)).status).toBe(201);
+    expect(rows('select display_name, slug from authors')).toEqual([
+      { display_name: 'Олена Щербань', slug: 'olena-shcherban' },
+    ]);
+  });
+});
+
+describe('unexpected error', () => {
+  it('answers 500 {error: internal} and logs request_failed with the message', async () => {
+    app = build(new FailingPutStore(filesDir));
+    const res = await put(pkg().form);
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'internal' });
+    expect(rows('select edition_id from books')).toEqual([]);
+    expect(lines.map((l) => JSON.parse(l))).toEqual([{ level: 50, event: 'request_failed', error: 'put boom' }]);
   });
 });
 

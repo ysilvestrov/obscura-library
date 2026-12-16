@@ -35,6 +35,11 @@ function remoteAddress(c: Context): string | null {
   return c.req.header('cf-connecting-ip') ?? incoming?.socket?.remoteAddress ?? null;
 }
 
+function rateLimited(c: Context, window: RateLimit) {
+  c.header('Retry-After', String(window.retryAfterSeconds()));
+  return c.json({ error: 'rate_limited' }, 429);
+}
+
 function manifestError(c: Context, issues: Issue[]) {
   return c.json({ error: 'manifest', issues }, 400);
 }
@@ -63,10 +68,10 @@ export function registerPublishRoutes(app: Hono, deps: PublishDeps): void {
     const given = digest(c.req.header('authorization') ?? '');
     if (!timingSafeEqual(given, expected)) {
       deps.log.warn({ event: 'publish_auth_failed', ip: remoteAddress(c) });
-      if (!failedAuth.hit()) return c.json({ error: 'rate_limited' }, 429);
+      if (!failedAuth.hit()) return rateLimited(c, failedAuth);
       return c.json({ error: 'unauthorized' }, 401);
     }
-    if (!authenticated.hit()) return c.json({ error: 'rate_limited' }, 429);
+    if (!authenticated.hit()) return rateLimited(c, authenticated);
     const id = c.req.param('id')?.toLowerCase() ?? '';
     if (!UUID.test(id)) return c.json({ error: 'edition_id' }, 400);
     c.set('editionId', id);

@@ -92,6 +92,12 @@ it('rolls back a failed candidate with stop, switch, restart and baseline observ
   expect(h.state()).toEqual({ settledSHA: old, previousSHA: null, failedSHA: sha, phase: 'idle' });
 });
 
+it('clears an earlier failedSHA when a new release deploys', async () => {
+  const h = harness({}, { ...baseline(), failedSHA: previous });
+  expect(await deployCandidate(h.deps)).toBe('deployed');
+  expect(h.state()).toEqual({ settledSHA: sha, previousSHA: old, failedSHA: null, phase: 'idle' });
+});
+
 it('holds a rolled-back SHA on the next tick', async () => {
   const h = harness({}, { settledSHA: old, previousSHA: null, failedSHA: sha, phase: 'idle' });
   expect(await deployCandidate(h.deps)).toBe('held');

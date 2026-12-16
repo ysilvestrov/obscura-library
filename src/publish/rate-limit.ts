@@ -19,4 +19,10 @@ export class RateLimit {
     this.count += 1;
     return this.count <= this.limit;
   }
+
+  /** Whole seconds until the current window resets, at least 1 (for `Retry-After`). */
+  retryAfterSeconds(): number {
+    const left = this.windowStart + this.windowMs - this.now().getTime();
+    return Math.max(1, Math.ceil(left / 1000));
+  }
 }

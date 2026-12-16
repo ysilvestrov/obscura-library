@@ -32,6 +32,13 @@ describe('ManifestSchema', () => {
     expect(parse(makeManifest({ authors: [{ display_name: '' }] }))).toBe(false);
   });
 
+  it('rejects a whitespace-only display_name and trims the stored one', () => {
+    expect(parse(makeManifest({ authors: [{ display_name: ' \t ' }] }))).toBe(false);
+    expect(ManifestSchema.parse(makeManifest({ authors: [{ display_name: '  Автор \n' }] })).authors).toEqual([
+      { display_name: 'Автор' },
+    ]);
+  });
+
   it('accepts a one-character genre code and rejects an empty one', () => {
     expect(parse(makeManifest({ genres: [{ code: 'a', label_uk: 'Ж', label_en: 'G' }] }))).toBe(true);
     expect(parse(makeManifest({ genres: [{ code: '', label_uk: 'Ж', label_en: 'G' }] }))).toBe(false);
