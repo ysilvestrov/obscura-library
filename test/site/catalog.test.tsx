@@ -302,6 +302,49 @@ describe('genres', () => {
   });
 });
 
+describe('author and genre pages: pagination', () => {
+  const publishMany = async (n: number) => {
+    for (let i = 1; i <= n; i++) {
+      await publish(site, {
+        title: `Книга ${i}`,
+        authors: [{ display_name: 'Ярема Бук' }],
+        genres: [{ code: 'horror', label_uk: 'Жахи', label_en: 'Horror' }],
+      });
+    }
+  };
+
+  it.each(['/authors/yarema-buk', '/genres/horror'])('%s: 25 books are two pages, page 3 is 404, page=0 is 400', async (base) => {
+    await publishMany(25);
+    const first = await get(base);
+    expect(cardTitles(first.html).length).toBe(24);
+    expect(first.html).toContain(`<a href="${base}?page=2" rel="next">Наступна →</a>`);
+    const second = await get(`${base}?page=2`);
+    expect(second.status).toBe(200);
+    expect(cardTitles(second.html)).toEqual(['Книга 1']);
+    expect((await get(`${base}?page=3`)).status).toBe(404);
+    expect((await get(`${base}?page=0`)).status).toBe(400);
+  });
+});
+
+describe('the «Жанри» links on /', () => {
+  it('list every genre with books, by label', async () => {
+    await publish(site, {
+      genres: [
+        { code: 'thriller', label_uk: 'Трилер', label_en: 'Thriller' },
+        { code: 'horror', label_uk: 'Жахи', label_en: 'Horror' },
+      ],
+    });
+    expect((await get('/')).html).toContain(
+      '<section><h2>Жанри</h2><ul class="links"><li><a href="/genres/horror">Жахи</a></li>' +
+        '<li><a href="/genres/thriller">Трилер</a></li></ul></section>',
+    );
+  });
+
+  it('are absent from an empty library', async () => {
+    expect((await get('/')).html).not.toContain('<h2>Жанри</h2>');
+  });
+});
+
 describe('booksWord', () => {
   it.each([
     [0, 'книжок'],

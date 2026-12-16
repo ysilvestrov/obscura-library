@@ -62,6 +62,14 @@ sudo nano /etc/obscura-library/runtime.env
 - `CONTACT_EMAIL` — необов'язково: адреса для контакту на сторінці «Про сайт». Без неї рядка
   контакту немає; значення, що не є адресою e-mail, сервер не приймає й не стартує.
 
+**Крок після злиття сайту (PR 2б):** встав `CONTACT_EMAIL` у `runtime.env`, інакше на «Про сайт»
+не буде контакту. Сервер читає env лише під час старту, тож після правки:
+
+```sh
+sudo systemctl restart obscura-library.service
+curl -s https://obscurabooks.com/about | grep mailto:
+```
+
 `/etc/obscura-library/deploy.env` (деплоєр):
 
 - `LIBRARY_WORKFLOW_ID` — числовий id робочого процесу `.github/workflows/ci.yml`:
