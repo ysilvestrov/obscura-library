@@ -280,6 +280,15 @@ describe('PUT /api/books/:id', () => {
     });
   });
 
+  it.each([['.'], ['..']])('rejects the genre code %s with 400 manifest', async (code) => {
+    const res = await put(pkg({ overrides: { genres: [{ code, label_uk: 'Ж', label_en: 'G' }] } }).form);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: 'manifest',
+      issues: [{ path: ['genres', 0, 'code'], message: 'genre code cannot be . or ..' }],
+    });
+  });
+
   it('accepts ai_share', async () => {
     const res = await put(pkg({ manifest: { ...manifestFor({}), ai_share: { model: 0.3 } } }).form);
     expect(res.status).toBe(201);

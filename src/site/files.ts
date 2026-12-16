@@ -1,5 +1,4 @@
-import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { type FileHandle, open, stat } from 'node:fs/promises';
 import type { DatabaseSync } from 'node:sqlite';
 import { Readable } from 'node:stream';
 import type { ReadableStream } from 'node:stream/web';
@@ -54,25 +53,53 @@ export function contentDisposition(title: string, ext: 'epub' | 'pdf'): string {
   return `attachment; filename="${ascii}.${ext}"; filename*=UTF-8''${encoded}.${ext}`;
 }
 
-// Streams the file from disk instead of reading it into memory. Hono answers HEAD by running
-// the GET handler and dropping the body, so HEAD opens no stream: a dropped one would keep its
-// file open. A file the disk lacks (a stale row, or a takedown racing this request) is the HTML
-// 404; any other error stays a 500.
-async function sendFile(c: Context, file: string, ext: FileExt, headers: Record<string, string>): Promise<Response> {
-  let size: number;
+/**
+ * Opens a file for streaming: its size and a stream of its bytes, read through the same handle,
+ * or null when the disk lacks the file. A file removed after it was opened (a takedown or gc
+ * racing a download) keeps streaming the bytes it had. The stream closes the handle when it
+ * ends, fails or is cancelled, so the caller must take the stream.
+ */
+export async function openForRead(file: string): Promise<{ size: number; stream: () => ReadableStream<Uint8Array> } | null> {
+  let handle: FileHandle;
   try {
-    ({ size } = await stat(file));
+    handle = await open(file, 'r');
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return renderNotFound(c);
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw err;
   }
-  const init = {
+  try {
+    const { size } = await handle.stat();
+    return { size, stream: () => Readable.toWeb(handle.createReadStream()) as ReadableStream<Uint8Array> };
+  } catch (err) {
+    await handle.close();
+    throw err;
+  }
+}
+
+// Streams the file from disk instead of reading it into memory. Hono answers HEAD by running
+// the GET handler and dropping the body, so HEAD only stats the file and opens nothing: a
+// dropped stream would keep its file open. GET opens the file first and stats and streams it
+// through that handle, so a file removed between the check and the read cannot turn a 200 into
+// a broken body. A file the disk lacks (a stale row, or a takedown that won the race) is the
+// HTML 404; any other error stays a 500.
+async function sendFile(c: Context, file: string, ext: FileExt, headers: Record<string, string>): Promise<Response> {
+  const init = (size: number) => ({
     status: 200,
     headers: { 'Content-Type': TYPES[ext], 'Content-Length': String(size), ...headers },
-  };
-  if (c.req.method === 'HEAD') return new Response(null, init);
-  const body = Readable.toWeb(createReadStream(file)) as ReadableStream<Uint8Array>;
-  return new Response(body as unknown as ConstructorParameters<typeof Response>[0], init);
+  });
+  if (c.req.method === 'HEAD') {
+    let size: number;
+    try {
+      ({ size } = await stat(file));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return renderNotFound(c);
+      throw err;
+    }
+    return new Response(null, init(size));
+  }
+  const opened = await openForRead(file);
+  if (opened === null) return renderNotFound(c);
+  return new Response(opened.stream() as unknown as ConstructorParameters<typeof Response>[0], init(opened.size));
 }
 
 export function registerFiles(app: Hono, db: DatabaseSync, files: FileStore, ageSecret: string): void {

@@ -196,7 +196,9 @@ export function getAuthor(db: DatabaseSync, slug: string): { slug: string; name:
 }
 
 // A genre's label: the smallest non-blank trimmed label_uk its books give it, else its code.
-const GENRE_LABEL = "min(nullif(trim(label_uk), ''))";
+// trim() alone strips only spaces; tabs, line feeds, vertical tabs, form feeds and carriage
+// returns go too, so a label of whitespace alone counts as blank.
+const GENRE_LABEL = "min(nullif(trim(label_uk, ' ' || char(9, 10, 11, 12, 13)), ''))";
 const labelOr = (label: SQLOutputValue | undefined, code: string) => (label === null || label === undefined ? code : String(label));
 
 /**
@@ -318,8 +320,12 @@ export function getBook(db: DatabaseSync, id: string): BookPage | null {
   if (r === undefined) return null;
   const card = toCards(db, [r])[0] as BookCard;
   // book_genres has no position column; its rowid follows the manifest's insertion order.
+  // Each genre is named by its label across all books (as in listGenres), not by this book's.
   const genres = db
-    .prepare("select code, nullif(trim(label_uk), '') as label from book_genres where edition_id = ? order by rowid")
+    .prepare(
+      `select g.code, (select ${GENRE_LABEL} from book_genres where code = g.code) as label
+       from book_genres g where g.edition_id = ? order by g.rowid`,
+    )
     .all(id)
     .map((g) => ({ code: String(g.code), label: labelOr(g.label, String(g.code)) }));
   const toc: TocEntry[] = [];

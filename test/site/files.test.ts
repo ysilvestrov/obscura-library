@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { contentDisposition } from '../../src/site/files.js';
+import { contentDisposition, openForRead } from '../../src/site/files.js';
 import { fileOwner } from '../../src/site/queries.js';
 import { siteApp } from './app.js';
 import { COVER_SHA, EPUB, PDF, publish, read, sha, type Site, unpublish } from './fixtures.js';
@@ -271,6 +271,39 @@ describe('a file missing on disk', () => {
     expect(res.status).toBe(404);
     expect(new TextDecoder().decode(res.body)).toContain('<h1>Сторінку не знайдено</h1>');
     expect(site.lines).toEqual([]);
+  });
+
+  it('is a 404 for HEAD too', async () => {
+    await publish(site, { title: 'Book', age_rating: '0+' });
+    fs.unlinkSync(site.files.path(EPUB_SHA, 'epub'));
+    const res = await site.app.request(`/files/${EPUB_SHA}.epub`, { method: 'HEAD' });
+    expect(res.status).toBe(404);
+    expect(site.lines).toEqual([]);
+  });
+});
+
+describe('openForRead', () => {
+  it('is null for a file the disk lacks', async () => {
+    expect(await openForRead(site.files.path(OTHER_SHA, 'epub'))).toBe(null);
+  });
+
+  it('keeps the bytes of a file removed after it was opened (a takedown racing a download)', async () => {
+    await publish(site, { title: 'Book', age_rating: '0+' });
+    const file = site.files.path(EPUB_SHA, 'epub');
+    const opened = await openForRead(file);
+    fs.unlinkSync(file);
+    expect(opened?.size).toBe(EPUB.length);
+    expect(new Uint8Array(await new Response(opened?.stream()).arrayBuffer())).toEqual(EPUB);
+  });
+});
+
+describe('a file removed while its response is in flight', () => {
+  it('still streams all its bytes', async () => {
+    await publish(site, { title: 'Book', age_rating: '0+' });
+    const res = await site.app.request(`/files/${EPUB_SHA}.epub`);
+    fs.unlinkSync(site.files.path(EPUB_SHA, 'epub'));
+    expect(res.status).toBe(200);
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(EPUB);
   });
 });
 

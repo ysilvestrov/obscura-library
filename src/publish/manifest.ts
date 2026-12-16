@@ -19,8 +19,20 @@ export const ManifestSchema = z
     language: z.string().max(8).regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,4})?$/),
     annotation: z.string().max(5000),
     authors: z.array(z.object({ display_name: z.string().trim().min(1) })).min(1).max(20),
+    // "." and ".." would be dot segments in /genres/{code}: browsers drop them from the path
+    // even percent-encoded, so such a genre page could not be linked to.
     genres: z
-      .array(z.object({ code: z.string().trim().min(1), label_uk: z.string(), label_en: z.string() }))
+      .array(
+        z.object({
+          code: z
+            .string()
+            .trim()
+            .min(1)
+            .refine((c) => c !== '.' && c !== '..', 'genre code cannot be . or ..'),
+          label_uk: z.string().trim(),
+          label_en: z.string().trim(),
+        }),
+      )
       .max(10),
     age_rating: z.enum(['0+', '16+', '18+']),
     ai_involvement: z.enum(['manual', 'assisted', 'generated', 'unknown']),

@@ -151,6 +151,34 @@ describe('queries over published books', () => {
     expect(getGenre(site.db, 'western')).toBe(null);
   });
 
+  it('the book page names a genre by its canonical label, not by the book\'s own blank one', async () => {
+    const id = await publish(site, { genres: [{ code: 'drama', label_uk: '', label_en: 'Drama' }] });
+    await publish(site, { genres: [{ code: 'drama', label_uk: 'Drama', label_en: 'Drama' }] });
+    expect(getBook(site.db, id)?.genres).toEqual([{ code: 'drama', label: 'Drama' }]);
+  });
+
+  it('the book page takes the smallest label of the code, as listGenres does', async () => {
+    const id = await publish(site, { genres: [{ code: 'drama', label_uk: 'Трагедія', label_en: 'Drama' }] });
+    await publish(site, { genres: [{ code: 'drama', label_uk: 'Драма', label_en: 'Drama' }] });
+    expect(getBook(site.db, id)?.genres).toEqual([{ code: 'drama', label: 'Драма' }]);
+  });
+
+  it('a stored label of only tabs and line breaks counts as blank', async () => {
+    const id = await publish(site, { genres: [{ code: 'horror', label_uk: 'Жахи', label_en: 'Horror' }] });
+    // The publish path trims labels; a row the previous release wrote may not be trimmed.
+    site.db.prepare('update book_genres set label_uk = ?').run('\t\n\r\v\f ');
+    expect(listGenres(site.db)).toEqual([{ code: 'horror', label: 'horror', books: 1 }]);
+    expect(getGenre(site.db, 'horror')).toEqual({ code: 'horror', label: 'horror' });
+    expect(getBook(site.db, id)?.genres).toEqual([{ code: 'horror', label: 'horror' }]);
+  });
+
+  it('a stored label padded with tabs and line breaks is shown trimmed', async () => {
+    const id = await publish(site, { genres: [{ code: 'horror', label_uk: 'Жахи', label_en: 'Horror' }] });
+    site.db.prepare('update book_genres set label_uk = ?').run('\t\nЖахи\n');
+    expect(listGenres(site.db)).toEqual([{ code: 'horror', label: 'Жахи', books: 1 }]);
+    expect(getBook(site.db, id)?.genres).toEqual([{ code: 'horror', label: 'Жахи' }]);
+  });
+
   it('the book page shows the code for a blank label', async () => {
     const id = await publish(site, {
       genres: [

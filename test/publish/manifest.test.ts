@@ -50,6 +50,18 @@ describe('ManifestSchema', () => {
     expect(r.genres.map((g) => g.code)).toEqual(['thriller']);
   });
 
+  it('rejects the genre codes . and .., padded or not, and accepts ...', () => {
+    expect(parse(makeManifest({ genres: [{ code: '.', label_uk: 'Ж', label_en: 'G' }] }))).toBe(false);
+    expect(parse(makeManifest({ genres: [{ code: '..', label_uk: 'Ж', label_en: 'G' }] }))).toBe(false);
+    expect(parse(makeManifest({ genres: [{ code: ' .. ', label_uk: 'Ж', label_en: 'G' }] }))).toBe(false);
+    expect(parse(makeManifest({ genres: [{ code: '...', label_uk: 'Ж', label_en: 'G' }] }))).toBe(true);
+  });
+
+  it('stores genre labels trimmed of spaces, tabs and line breaks', () => {
+    const r = ManifestSchema.parse(makeManifest({ genres: [{ code: 'drama', label_uk: ' \tДрама\n', label_en: '\t\n' }] }));
+    expect(r.genres).toEqual([{ code: 'drama', label_uk: 'Драма', label_en: '' }]);
+  });
+
   it('accepts 0 and 10 genres and rejects 11', () => {
     const genre = (i: number) => ({ code: `g${i}`, label_uk: 'Ж', label_en: 'G' });
     expect(parse(makeManifest({ genres: [] }))).toBe(true);
