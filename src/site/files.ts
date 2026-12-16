@@ -3,7 +3,7 @@ import { stat } from 'node:fs/promises';
 import type { DatabaseSync } from 'node:sqlite';
 import { Readable } from 'node:stream';
 import type { ReadableStream } from 'node:stream/web';
-import type { Hono } from 'hono';
+import type { Context, Hono } from 'hono';
 import type { FileExt, FileStore } from '../storage/files.js';
 import { requireAge } from './age-gate.js';
 import { renderNotFound } from './pages.js';
@@ -38,14 +38,18 @@ export function contentDisposition(title: string, ext: 'epub' | 'pdf'): string {
   return `attachment; filename="${ascii}.${ext}"; filename*=UTF-8''${encoded}.${ext}`;
 }
 
-// Streams the file from disk instead of reading it into memory.
-async function sendFile(file: string, ext: FileExt, headers: Record<string, string>): Promise<Response> {
+// Streams the file from disk instead of reading it into memory. Hono answers HEAD by running
+// the GET handler and dropping the body, so HEAD opens no stream: a dropped one would keep its
+// file open.
+async function sendFile(c: Context, file: string, ext: FileExt, headers: Record<string, string>): Promise<Response> {
   const { size } = await stat(file);
-  const body = Readable.toWeb(createReadStream(file)) as ReadableStream<Uint8Array>;
-  return new Response(body as unknown as ConstructorParameters<typeof Response>[0], {
+  const init = {
     status: 200,
     headers: { 'Content-Type': TYPES[ext], 'Content-Length': String(size), ...headers },
-  });
+  };
+  if (c.req.method === 'HEAD') return new Response(null, init);
+  const body = Readable.toWeb(createReadStream(file)) as ReadableStream<Uint8Array>;
+  return new Response(body as unknown as ConstructorParameters<typeof Response>[0], init);
 }
 
 export function registerFiles(app: Hono, db: DatabaseSync, files: FileStore): void {
@@ -56,7 +60,7 @@ export function registerFiles(app: Hono, db: DatabaseSync, files: FileStore): vo
     const [, sha = '', ext = ''] = m;
     const coverExt = ext as 'jpg' | 'png';
     if (!hasCover(db, sha, coverExt)) return renderNotFound(c);
-    return sendFile(files.path(sha, coverExt), coverExt, { 'Cache-Control': PUBLIC_CACHE });
+    return sendFile(c, files.path(sha, coverExt), coverExt, { 'Cache-Control': PUBLIC_CACHE });
   });
 
   // EPUB and PDF of 0+ books only; a file that only a 16+ or 18+ book has is 404 here, even
@@ -68,7 +72,7 @@ export function registerFiles(app: Hono, db: DatabaseSync, files: FileStore): vo
     const kind = ext as 'epub' | 'pdf';
     const owner = fileOwner(db, sha, kind);
     if (owner === null) return renderNotFound(c);
-    return sendFile(files.path(sha, kind), kind, {
+    return sendFile(c, files.path(sha, kind), kind, {
       'Cache-Control': PUBLIC_CACHE,
       'Content-Disposition': contentDisposition(owner.title, kind),
     });
@@ -85,7 +89,7 @@ export function registerFiles(app: Hono, db: DatabaseSync, files: FileStore): vo
     if (book.ageRating === '0+') return c.redirect(`/files/${sha}.${fmt}`, 302);
     const gate = requireAge(c, book.ageRating);
     if (gate !== null) return gate;
-    return sendFile(files.path(sha, fmt), fmt, {
+    return sendFile(c, files.path(sha, fmt), fmt, {
       'Cache-Control': GATED_CACHE,
       'Content-Disposition': contentDisposition(book.title, fmt),
     });

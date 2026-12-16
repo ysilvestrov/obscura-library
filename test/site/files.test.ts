@@ -217,3 +217,23 @@ describe('contentDisposition', () => {
     expect(contentDisposition('Я\r\nB', 'pdf')).toBe(`attachment; filename="_B.pdf"; filename*=UTF-8''%D0%AF%0D%0AB.pdf`);
   });
 });
+
+describe('HEAD', () => {
+  it('a file answers with its headers and no body', async () => {
+    await publish(site, { title: 'Book', age_rating: '0+' });
+    const res = await site.app.request(`/files/${EPUB_SHA}.epub`, { method: 'HEAD' });
+    expect(res.status).toBe(200);
+    expect(res.body).toBeNull();
+    expect(res.headers.get('content-length')).toBe(String(EPUB.length));
+    expect(res.headers.get('content-type')).toBe('application/epub+zip');
+    expect(res.headers.get('content-disposition')).toBe(`attachment; filename="Book.epub"; filename*=UTF-8''Book.epub`);
+  });
+
+  it('a cover answers with its headers and no body', async () => {
+    await publish(site, {}, { cover: JPG });
+    const res = await site.app.request(`/covers/${JPG_SHA}.jpg`, { method: 'HEAD' });
+    expect(res.status).toBe(200);
+    expect(res.body).toBeNull();
+    expect(res.headers.get('content-length')).toBe(String(JPG.length));
+  });
+});
