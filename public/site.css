@@ -1,0 +1,297 @@
+/* Бібліотека Obscura. Tokens from DESIGN.md of Obscura Text Writer; the dark palette
+   follows prefers-color-scheme. No network fonts: Georgia for headings and reading,
+   the system face for controls. Helper text on bg-app uses text-secondary, because the
+   light text-muted is below 4.5:1 there (DESIGN.md, «Пари кольорів і контраст»). */
+
+:root {
+  color-scheme: light dark;
+  --bg-app: #F7F4EF;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #EFECE6;
+  --accent-primary: #6B1D2F;
+  --accent-hover: #521523;
+  --accent-soft: #F2E6E8;
+  --accent-text: #6B1D2F;
+  --text-primary: #1C1917;
+  --text-secondary: #57534E;
+  --text-muted: #78716C;
+  --border-color: #E5E0D8;
+  --notice-text: #FFFFFF;
+
+  --font-serif: Georgia, 'Times New Roman', serif;
+  --font-ui: 'Segoe UI', system-ui, sans-serif;
+
+  --rounded-control: 6px;
+  --rounded-panel: 12px;
+  --rounded-badge: 4px;
+
+  --space-actions: 8px;
+  --space-controls: 12px;
+  --space-toolbar: 16px;
+  --space-cards: 20px;
+  --space-panel: 24px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-app: #121110;
+    --bg-surface: #1C1917;
+    --bg-subtle: #26221F;
+    --accent-primary: #9E2A40;
+    --accent-hover: #B8324B;
+    --accent-soft: #2A181C;
+    --accent-text: #E7A7B5;
+    --text-primary: #E7E2DD;
+    --text-secondary: #A8A096;
+    --text-muted: #A8A096;
+    --border-color: #2E2925;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg-app);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+a {
+  color: var(--accent-text);
+}
+
+a:hover {
+  color: var(--text-primary);
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  line-height: 1.25;
+}
+
+h1 {
+  font-size: 38px;
+  letter-spacing: -.02em;
+  margin: 0 0 var(--space-toolbar);
+}
+
+h2 {
+  font-size: 25px;
+  margin: var(--space-panel) 0 var(--space-controls);
+}
+
+/* Header and footer */
+
+.site-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-controls) var(--space-panel);
+  padding: var(--space-toolbar) var(--space-panel);
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-actions);
+  color: var(--text-primary);
+  font-family: var(--font-serif);
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -.01em;
+  text-decoration: none;
+}
+
+.site-header nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-toolbar);
+}
+
+.site-header nav a {
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.site-header nav a:hover {
+  color: var(--accent-text);
+}
+
+.written-in {
+  margin: 0 0 0 auto;
+  font-size: 13px;
+}
+
+.site-footer {
+  padding: var(--space-panel);
+  border-top: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-align: center;
+}
+
+main {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: var(--space-panel);
+}
+
+/* Text pages and the reader: one column of up to 42rem in the writing face. */
+
+.prose,
+.reader {
+  max-width: 42rem;
+  margin: 0 auto;
+}
+
+.reader {
+  font-family: var(--font-serif);
+  font-size: 17px;
+  line-height: 1.95;
+}
+
+.reader-nav {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-controls);
+  margin: var(--space-panel) 0;
+  font-family: var(--font-ui);
+  font-size: 14px;
+}
+
+/* Catalogue */
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-controls);
+  margin-bottom: var(--space-panel);
+}
+
+input,
+select {
+  padding: 10px 12px;
+  border: 1px solid var(--text-muted);
+  border-radius: var(--rounded-control);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.button {
+  display: inline-block;
+  padding: 9px 15px;
+  border: 0;
+  border-radius: var(--rounded-control);
+  background: var(--accent-primary);
+  color: var(--notice-text);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--accent-hover);
+  color: var(--notice-text);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--space-cards);
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--rounded-panel);
+  padding: var(--space-controls);
+}
+
+.card img,
+.cover {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--rounded-control);
+}
+
+.card h3 {
+  font-size: 17px;
+  margin: var(--space-actions) 0 4px;
+}
+
+.meta {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 7px;
+  border-radius: var(--rounded-badge);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.pager {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-toolbar);
+  margin-top: var(--space-panel);
+}
+
+@media (max-width: 650px) {
+  main {
+    padding: var(--space-toolbar);
+  }
+
+  h1 {
+    font-size: 29px;
+  }
+
+  .site-header {
+    padding: var(--space-controls) var(--space-toolbar);
+  }
+
+  .written-in {
+    margin-left: 0;
+  }
+
+  .cards {
+    gap: var(--space-controls);
+  }
+}

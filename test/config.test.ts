@@ -20,6 +20,7 @@ describe('loadConfig', () => {
       ageSecret: hex64,
       publicBaseUrl: 'https://obscurabooks.com',
       releaseSha: null,
+      contactEmail: null,
     });
   });
 
@@ -81,5 +82,19 @@ describe('loadConfig', () => {
 
   it.each(['a'.repeat(39), 'g'.repeat(40), 'A'.repeat(40), ''])('gives null releaseSha for %j', (sha) => {
     expect(loadConfig({ ...full, RELEASE_SHA: sha }).releaseSha).toBeNull();
+  });
+
+  it('takes contactEmail from CONTACT_EMAIL', () => {
+    expect(loadConfig({ ...full, CONTACT_EMAIL: 'library@obscurawriter.com' }).contactEmail).toBe(
+      'library@obscurawriter.com',
+    );
+  });
+
+  it('treats an empty CONTACT_EMAIL as absent', () => {
+    expect(loadConfig({ ...full, CONTACT_EMAIL: '' }).contactEmail).toBeNull();
+  });
+
+  it.each(['library', 'a@', 'mailto:a@b.com', 'a b@c.com'])('rejects CONTACT_EMAIL=%j', (email) => {
+    expect(() => loadConfig({ ...full, CONTACT_EMAIL: email })).toThrow(new Error('CONTACT_EMAIL must be an email'));
   });
 });

@@ -8,6 +8,7 @@ export interface Config {
   ageSecret: string;
   publicBaseUrl: string;
   releaseSha: string | null;
+  contactEmail: string | null;
 }
 
 const secret = (name: string) =>
@@ -45,6 +46,10 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const dataDir = parse(z.string().min(1), env.DATA_DIR, 'DATA_DIR is required');
   const publicBaseUrl = parse(z.url(), env.PUBLIC_BASE_URL, 'PUBLIC_BASE_URL must be a URL');
   const sha = env.RELEASE_SHA;
+  // Optional: an empty value from an env file means no contact line on /about.
+  const email = env.CONTACT_EMAIL;
+  const contactEmail =
+    email === undefined || email === '' ? null : parse(z.email(), email, 'CONTACT_EMAIL must be an email');
   return {
     host: '127.0.0.1',
     port,
@@ -53,5 +58,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     ageSecret,
     publicBaseUrl,
     releaseSha: sha !== undefined && /^[0-9a-f]{40}$/.test(sha) ? sha : null,
+    contactEmail,
   };
 }

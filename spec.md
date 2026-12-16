@@ -7,6 +7,7 @@
 - `SERVER-001` (сховище): `/var/lib/obscura-library/` містить `library.db` (SQLite, WAL) і `files/<sha256>.{epub,pdf,jpg,png}`; сервер слухає лише `127.0.0.1:8789`.
 - `PUBLISH-001` (пакет): `PUT /api/books/{edition_id}` приймає пакет публікації й відповідає `{url, updated_at, package_sha256}`: 201 для нової книжки, 200 для заміни чи повтору того самого пакета; 400, 401, 413, 422, 429 — за правилами розділу «Пакет публікації».
 - `PUBLISH-002` (зняття): `DELETE /api/books/{edition_id}` знімає книжку: 204 або 404 для невідомої; 400, 401, 429 — як для публікації.
+- `SITE-001` (макет і заголовки): кожна HTML-сторінка сайту — повний документ `<!DOCTYPE html>` з `lang="uk"` у спільному макеті (шапка з брендом і навігацією, підвал) і з заголовками безпеки з розділу «Безпека» та `Cache-Control: private, no-cache`; `/api/*` і `/health` лишаються відповідями ядра.
 - `DEPLOY-001` (артефакт): CI на `main` після завдань `test`, `typecheck`, `build`, `package` збирає артефакт `obscura-library-release-<sha>` з `release.json` (`sha` коміту), який розгортається на хості лише для того самого точного `sha`.
 - `DEPLOY-002` (автомат станів): деплоєр веде реліз автоматом станів settled/previous/failed/activating/rollback. Реліз готовий, коли `http://127.0.0.1:8789/health` відповідає `status: 'ok'` і `sha`, рівним `sha` кандидата, без перезапусків сервісу протягом вікна спостереження; інакше деплоєр відкочується на попередній реліз. Запуск, перерваний під час активації (стан `activating`/`rollback`), теж відкочується, а SHA кандидата записується як `failedSHA`; новий коміт у `main` знімає це утримання. Відкат не чистить даних (`library.db` і `files/` лишаються як є). Фіксований помічник керування й sudoers дозволяють деплоєру лише `restart` і `stop` сервісу `obscura-library.service`.
 
@@ -14,7 +15,7 @@
 
 Node 24 (системний), TypeScript, мінімум залежностей: HTTP-сервер на `node:http` або легкому роутері, шаблони з екрануванням за замовчуванням, `node:sqlite`. Слухає `127.0.0.1:8789` (вільний за інвентаризацією).
 
-Конфігурація з оточення: `PORT` (за замовчуванням 8789), `DATA_DIR`, `PUBLISH_TOKEN` і `AGE_SECRET` (не менше 32 символів кожен), `PUBLIC_BASE_URL`. `PUBLISH_TOKEN` чи `AGE_SECRET`, що починаються з `REPLACE_WITH` (значення з шаблону `runtime.env.example`), сервер відкидає й не стартує. `sha` релізу береться з `release.json` поруч із `dist/`, який пише CI; `RELEASE_SHA` з оточення (40 hex, інакше невідомий) діє лише тоді, коли `release.json` немає (розробка). Наявний, але пошкоджений `release.json` означає невідомий `sha`. `HOST` ігнорується: хост завжди `127.0.0.1`. `GET /health` повертає `200 {status: 'ok', sha}`.
+Конфігурація з оточення: `PORT` (за замовчуванням 8789), `DATA_DIR`, `PUBLISH_TOKEN` і `AGE_SECRET` (не менше 32 символів кожен), `PUBLIC_BASE_URL`, необов'язковий `CONTACT_EMAIL` (адреса e-mail, інакше сервер не стартує; порожнє значення — як відсутнє). `PUBLISH_TOKEN` чи `AGE_SECRET`, що починаються з `REPLACE_WITH` (значення з шаблону `runtime.env.example`), сервер відкидає й не стартує. `sha` релізу береться з `release.json` поруч із `dist/`, який пише CI; `RELEASE_SHA` з оточення (40 hex, інакше невідомий) діє лише тоді, коли `release.json` немає (розробка). Наявний, але пошкоджений `release.json` означає невідомий `sha`. `HOST` ігнорується: хост завжди `127.0.0.1`. `GET /health` повертає `200 {status: 'ok', sha}`.
 
 ## Сховище (SERVER-001)
 
@@ -70,9 +71,21 @@ Node 24 (системний), TypeScript, мінімум залежностей:
 - `/files/{sha}.{ext}` — EPUB/PDF книжок 0+ з `Content-Disposition` за назвою книжки;
 - `/books/{edition_id}/download/{epub|pdf}` — EPUB/PDF книжок 16+/18+, лише з cookie воріт;
 - `/age?next=…` — вікові ворота;
-- `/health` — готовність для деплоєра.
+- `/health` — готовність для деплоєра;
+- `/about` — «Про сайт»;
+- `/static/site.css`, `/static/favicon.svg` — стилі й бренд-іконка Obscura з `public, max-age=86400`; інших імен під `/static/` немає (404).
 
 Шапка й підвал кожної сторінки містять «Написано в Obscura» з посиланням на obscurawriter.com. Інтерфейс сайту — українською; англійська лишається на потім. Читалка показує назви частин у змісті й над першим розділом частини.
+
+## Сайт (SITE-001)
+
+Шаблони — `hono/jsx`: усе, що приходить з маніфесту, підставляється як текст чи значення атрибута й екранується. Макет кожної сторінки: `<title>{назва} — Бібліотека Obscura</title>`, стилі `/static/site.css`, іконка `/static/favicon.svg`; шапка з брендом «Бібліотека Obscura» (посилання на `/`), навігацією «Каталог», «Автори», «Серії», «Про сайт» і посиланням «Написано в Obscura»; підвал із тим самим посиланням. Сторінка може мати опис, Open Graph (`og:title`, `og:type`, `og:url`, `og:image`, `og:description`) і `<meta name="robots" content="noindex">`.
+
+Стилі — токени `DESIGN.md` Obscura як CSS-змінні, темні значення через `prefers-color-scheme`; Georgia для заголовків і читання, системний шрифт для керування; без мережевих шрифтів і зовнішніх ресурсів, без атрибутів `style` і без `<script>` у розмітці. Збірка (`npm run build`) копіює `public/` у `dist/public/`, звідки сервер віддає `/static/*`.
+
+«Про сайт» містить примітку про приватність дослівно: «Сайт використовує один cookie — лише щоб запам'ятати підтвердження віку. Аналітики немає, даних читачів не збираємо.» Контакт `mailto:` показується, лише коли задано `CONTACT_EMAIL`.
+
+Невідома адреса сайту — HTML-сторінка 404 «Сторінку не знайдено» з `noindex`; неочікувана помилка сторінки сайту — HTML-сторінка 500 «Щось пішло не так» без тексту помилки. Невідома адреса під `/api/` лишається текстовим 404, помилка під `/api/` чи на `/health` — JSON `{error: 'internal'}` з кодом 500. В обох випадках помилка логується як `{event: 'request_failed', error}`.
 
 ## Вікові ворота
 
@@ -85,7 +98,7 @@ Node 24 (системний), TypeScript, мінімум залежностей:
 ## Безпека
 
 - лише `127.0.0.1`;
-- суворий CSP (`default-src 'self'`, без inline-скриптів), `X-Content-Type-Options`;
+- на всіх відповідях сайту (не `/api/*` і не `/health`) — CSP `default-src 'self'; img-src 'self'; style-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'` (без inline-скриптів і inline-стилів), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`;
 - усе з маніфесту виводиться як текст;
 - ендпоінт публікації має ліміти 10 запитів на хвилину (окремо для невдалих спроб автентифікації й для автентифікованих запитів) і логує невдалі спроби без значення токена: `{event: 'publish_auth_failed', ip}`, де `ip` — `CF-Connecting-IP` або адреса з'єднання.
 
@@ -93,7 +106,7 @@ Node 24 (системний), TypeScript, мінімум залежностей:
 
 Перенесення searchfloor-opds:
 - CI на `main`: перевірки `test`, `typecheck`, `build`, `package`, потім артефакт `obscura-library-release-<sha>`;
-- CI на кожному PR і на `main`: завдання `release-check` пакує реліз так само, як `package`, і проходить кроки деплоєра (обгортка, sha256, безпечне розпакування, `release.json`, FTS5) без вивантаження артефакту; `test` перевіряє через `visudo -c` копію `deploy/sudoers`, встановлену як у `bootstrap.sh` (root:root 0440);
+- CI на кожному PR і на `main`: завдання `release-check` пакує реліз так само, як `package`, і проходить кроки деплоєра (обгортка, sha256, безпечне розпакування, `release.json`, FTS5, наявність `dist/index.js`, `dist/public/site.css` і `dist/public/favicon.svg`) без вивантаження артефакту; `test` перевіряє через `visudo -c` копію `deploy/sudoers`, встановлену як у `bootstrap.sh` (root:root 0440);
 - користувачі `obscura-library` (рантайм) і `obscura-library-deploy` (деплоєр);
 - `/opt/obscura-library/releases/<sha>` і симлінк `current`;
 - `/etc/obscura-library/{runtime,deploy}.env` з mode 0600;
