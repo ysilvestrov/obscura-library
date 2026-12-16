@@ -1,27 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readAge, safeNext, signAge } from '../../src/site/age-gate.js';
 import { siteApp } from './app.js';
-import { EPUB, PDF, publish, sha, type Site } from './fixtures.js';
+import {
+  COOKIE_16,
+  COOKIE_18,
+  EPUB,
+  FOREIGN_18,
+  PDF,
+  publish,
+  S32,
+  SIG_ENV_16,
+  SIG_ENV_18,
+  SIG_S_16,
+  SIG_S_18,
+  sha,
+  type Site,
+} from './fixtures.js';
 
 let site: Site;
 beforeEach(() => {
   site = siteApp();
 });
 afterEach(() => site.close());
-
-const S32 = 's'.repeat(32);
-// Computed once outside the production code:
-//   printf '%s' 'age_ok:<level>' | openssl dgst -sha256 -hmac '<secret>'
-// (cross-checked with node's crypto.createHmac for 's'×32 at 16).
-const SIG_S_16 = '9c7dfe8a6d9734265c8fb6eef4b885778911e3188e717def6e86a7982ad747b1';
-const SIG_S_18 = '8defae6332585b8362f4e8a69cfab0c1ea5bff5815c935464fc2b1800e62f9b0';
-const SIG_ENV_16 = 'a33714b9679961340364665f13c7d7f800531616ae11a3b305c76617adde49d0';
-const SIG_ENV_18 = 'b7151a557a64f1d7a504715621d2ffdd1e65866b5a1190a8e3e75839fb0ca7d2';
-
-const COOKIE_16 = `age_ok=16.${SIG_ENV_16}`;
-const COOKIE_18 = `age_ok=18.${SIG_ENV_18}`;
-// 18 signed with 's'×32 instead of the site's secret.
-const FOREIGN_18 = `age_ok=18.${SIG_S_18}`;
 
 const get = async (url: string, headers: Record<string, string> = {}) => {
   const res = await site.app.request(url, { headers });

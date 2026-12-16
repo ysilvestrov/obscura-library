@@ -205,7 +205,8 @@ select {
   font: inherit;
 }
 
-.button {
+.button,
+.actions button {
   display: inline-block;
   padding: 9px 15px;
   border: 0;
@@ -220,7 +221,8 @@ select {
   cursor: pointer;
 }
 
-.button:hover {
+.button:hover,
+.actions button:hover {
   background: var(--accent-hover);
   color: var(--notice-text);
 }
@@ -332,6 +334,11 @@ select {
   gap: var(--space-controls);
   font-family: var(--font-ui);
   font-size: 14px;
+}
+
+/* The /age page puts one form per button inside .actions. */
+.actions form {
+  margin: 0;
 }
 
 .toc {

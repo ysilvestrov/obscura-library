@@ -1,20 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getSection, sectionCount } from '../../src/site/queries.js';
 import { siteApp } from './app.js';
-import { publish, type Site } from './fixtures.js';
+import { COOKIE_16, COOKIE_18, FOREIGN_18, publish, type Site } from './fixtures.js';
 
 let site: Site;
 beforeEach(() => {
   site = siteApp();
 });
 afterEach(() => site.close());
-
-// The same signatures as in age-gate.test.ts, for the test env secret 'ef'×32
-// (printf '%s' 'age_ok:<level>' | openssl dgst -sha256 -hmac <secret>).
-const COOKIE_16 = 'age_ok=16.a33714b9679961340364665f13c7d7f800531616ae11a3b305c76617adde49d0';
-const COOKIE_18 = 'age_ok=18.b7151a557a64f1d7a504715621d2ffdd1e65866b5a1190a8e3e75839fb0ca7d2';
-// 18 signed with 's'×32 instead of the site's secret.
-const FOREIGN_18 = 'age_ok=18.8defae6332585b8362f4e8a69cfab0c1ea5bff5815c935464fc2b1800e62f9b0';
 
 const get = async (url: string, headers: Record<string, string> = {}) => {
   const res = await site.app.request(url, { headers });
