@@ -37,13 +37,13 @@ function asciiRun(run: string): string {
 
 /**
  * `attachment` with the book title as the file name: an ASCII fallback in `filename` (each run
- * of non-ASCII characters transliterated; then control characters, `"` and `\` become `_`, and
+ * of non-ASCII characters, with an ASCII apostrophe inside a word, transliterated; then control characters, `"` and `\` become `_`, and
  * runs of `_` collapse) and the exact title in `filename*` (RFC 5987: UTF-8, percent-encoded,
  * `'()*` included).
  */
 export function contentDisposition(title: string, ext: 'epub' | 'pdf'): string {
   const ascii = title
-    .replace(/[^\x00-\x7f]+/g, asciiRun)
+    .replace(/[^\x00-\x7f]+(?:'[^\x00-\x7f]+)*/g, asciiRun)
     .replace(/[^\x20-\x7e]|["\\]/g, '_')
     .replace(/_+/g, '_');
   const encoded = encodeURIComponent(title).replace(

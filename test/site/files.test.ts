@@ -228,6 +228,11 @@ describe('contentDisposition', () => {
     );
   });
 
+  it('an apostrophe inside a Cyrillic word is dropped, as KMU-2010 says', () => {
+    // П p, ' dropped, я ia (not at a word start), т t, ь dropped; ' %27.
+    expect(contentDisposition("П'ять", 'pdf')).toBe(`attachment; filename="Piat.pdf"; filename*=UTF-8''%D0%9F%27%D1%8F%D1%82%D1%8C.pdf`);
+  });
+
   it('a run with nothing to transliterate becomes one _', () => {
     // 日 E6 97 A5, 本 E6 9C AC.
     expect(contentDisposition('日本', 'epub')).toBe(`attachment; filename="_.epub"; filename*=UTF-8''%E6%97%A5%E6%9C%AC.epub`);

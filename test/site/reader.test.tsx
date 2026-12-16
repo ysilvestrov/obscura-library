@@ -16,8 +16,8 @@ const COOKIE_18 = 'age_ok=18.b7151a557a64f1d7a504715621d2ffdd1e65866b5a1190a8e3e
 // 18 signed with 's'×32 instead of the site's secret.
 const FOREIGN_18 = 'age_ok=18.8defae6332585b8362f4e8a69cfab0c1ea5bff5815c935464fc2b1800e62f9b0';
 
-const get = async (url: string, cookie?: string) => {
-  const res = await site.app.request(url, cookie === undefined ? {} : { headers: { cookie } });
+const get = async (url: string, headers: Record<string, string> = {}) => {
+  const res = await site.app.request(url, { headers });
   return {
     status: res.status,
     location: res.headers.get('location'),
@@ -25,6 +25,11 @@ const get = async (url: string, cookie?: string) => {
     html: await res.text(),
   };
 };
+
+const SECTION_3 = [
+  [{ text: 'Був ' }, { text: 'жирний', bold: true, italic: true }, { text: ' і ' }, { text: 'тільки', bold: true }],
+  [{ text: 'Курсив', italic: true }],
+];
 
 // Two titled parts of two sections each; the second part is «Частина друга».
 const PARTS = [
@@ -40,10 +45,7 @@ const PARTS = [
     sections: [
       {
         title: 'Розділ 3',
-        paragraphs: [
-          [{ text: 'Був ' }, { text: 'жирний', bold: true, italic: true }, { text: ' і ' }, { text: 'тільки', bold: true }],
-          [{ text: 'Курсив', italic: true }],
-        ],
+        paragraphs: SECTION_3,
       },
       { title: 'Розділ 4', paragraphs: [[{ text: 'Кінець.' }]] },
     ],
@@ -65,7 +67,7 @@ describe('queries', () => {
     expect(getSection(site.db, id, 3)).toEqual({
       title: 'Розділ 3',
       partTitle: 'Частина друга',
-      paragraphs: PARTS[1]?.sections[0]?.paragraphs,
+      paragraphs: SECTION_3,
     });
     expect(getSection(site.db, id, 4)).toEqual({ title: 'Розділ 4', paragraphs: [[{ text: 'Кінець.' }]] });
     expect(getSection(site.db, id, 5)).toBeNull();
@@ -177,14 +179,14 @@ describe('age gate on reading (focus 3)', () => {
     ['an unsigned 18', 'age_ok=18'],
   ])('an 18+ book with %s redirects to /age', async (_name, cookie) => {
     const id = await publishBook('18+');
-    const res = await get(`/books/${id}/read/1`, cookie);
+    const res = await get(`/books/${id}/read/1`, { cookie });
     expect(res.status).toBe(302);
     expect(res.location).toBe(`/age?next=%2Fbooks%2F${id}%2Fread%2F1`);
   });
 
   it('an 18+ book with a valid 18 cookie is read, with noindex', async () => {
     const id = await publishBook('18+');
-    const res = await get(`/books/${id}/read/1`, COOKIE_18);
+    const res = await get(`/books/${id}/read/1`, { cookie: COOKIE_18 });
     expect(res.status).toBe(200);
     expect(res.html).toContain('<h3>Розділ 1</h3>');
     expect(res.html).toContain('<meta name="robots" content="noindex"/>');
@@ -192,11 +194,11 @@ describe('age gate on reading (focus 3)', () => {
 
   it('a 16+ book is read with a 16 cookie and with an 18 cookie, with noindex', async () => {
     const id = await publishBook('16+');
-    const sixteen = await get(`/books/${id}/read/2`, COOKIE_16);
+    const sixteen = await get(`/books/${id}/read/2`, { cookie: COOKIE_16 });
     expect(sixteen.status).toBe(200);
     expect(sixteen.html).toContain('<h3>Розділ 2</h3>');
     expect(sixteen.html).toContain('<meta name="robots" content="noindex"/>');
-    const eighteen = await get(`/books/${id}/read/2`, COOKIE_18);
+    const eighteen = await get(`/books/${id}/read/2`, { cookie: COOKIE_18 });
     expect(eighteen.status).toBe(200);
   });
 

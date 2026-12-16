@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readAge, safeNext, signAge } from '../../src/site/age-gate.js';
-import { ENV, siteApp } from './app.js';
-import { EPUB, publish, type Site } from './fixtures.js';
+import { siteApp } from './app.js';
+import { EPUB, PDF, publish, sha, type Site } from './fixtures.js';
 
 let site: Site;
 beforeEach(() => {
@@ -20,9 +20,11 @@ const SIG_ENV_18 = 'b7151a557a64f1d7a504715621d2ffdd1e65866b5a1190a8e3e75839fb0c
 
 const COOKIE_16 = `age_ok=16.${SIG_ENV_16}`;
 const COOKIE_18 = `age_ok=18.${SIG_ENV_18}`;
+// 18 signed with 's'×32 instead of the site's secret.
+const FOREIGN_18 = `age_ok=18.${SIG_S_18}`;
 
-const get = async (url: string, cookie?: string) => {
-  const res = await site.app.request(url, cookie === undefined ? {} : { headers: { cookie } });
+const get = async (url: string, headers: Record<string, string> = {}) => {
+  const res = await site.app.request(url, { headers });
   return {
     status: res.status,
     headers: res.headers,
@@ -170,10 +172,13 @@ describe('POST /age', () => {
   });
 });
 
-describe('gated download', () => {
-  it('an 18+ book with a valid cookie is served privately with its bytes and own title', async () => {
+describe('gated download (focus 3)', () => {
+  it('an 18+ book with a valid cookie is served privately with its bytes and its own title', async () => {
+    // A 0+ book with the same bytes and another title is published first: the gated download
+    // still carries the 18+ book's own title.
+    await publish(site, { title: 'Дитяча', age_rating: '0+' });
     const id = await publish(site, { title: 'Відьма: «Місто»', age_rating: '18+' });
-    const res = await get(`/books/${id}/download/epub`, COOKIE_18);
+    const res = await get(`/books/${id}/download/epub`, { cookie: COOKIE_18 });
     expect(res.status).toBe(200);
     expect(res.body).toEqual(EPUB);
     expect(res.headers.get('content-type')).toBe('application/epub+zip');
@@ -184,17 +189,28 @@ describe('gated download', () => {
     );
   });
 
-  it('an 18+ book without a cookie, or with a 16 cookie, redirects to /age', async () => {
+  it.each([
+    ['no cookie', {}],
+    ['a 16 cookie', { cookie: COOKIE_16 }],
+    ['a foreign signature', { cookie: FOREIGN_18 }],
+    ['an unsigned 18', { cookie: 'age_ok=18' }],
+  ])('an 18+ book with %s redirects to /age', async (_name, headers) => {
     const id = await publish(site, { age_rating: '18+' });
-    const none = await get(`/books/${id}/download/epub`);
-    expect(none.status).toBe(302);
-    expect(none.location).toBe(`/age?next=%2Fbooks%2F${id}%2Fdownload%2Fepub`);
-    const sixteen = await get(`/books/${id}/download/epub`, COOKIE_16);
-    expect(sixteen.status).toBe(302);
-    expect(sixteen.location).toBe(`/age?next=%2Fbooks%2F${id}%2Fdownload%2Fepub`);
+    const res = await get(`/books/${id}/download/epub`, headers);
+    expect(res.status).toBe(302);
+    expect(res.location).toBe(`/age?next=%2Fbooks%2F${id}%2Fdownload%2Fepub`);
   });
 
-  it('the env secret in these tests is the one the constants were signed with', () => {
-    expect(ENV.AGE_SECRET).toBe('ef'.repeat(32));
+  it('a 16+ book is downloaded with an 18 cookie', async () => {
+    const id = await publish(site, { age_rating: '16+' });
+    const res = await get(`/books/${id}/download/pdf`, { cookie: COOKIE_18 });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(PDF);
+  });
+
+  it('/files/ of a file only an 18+ book has is 404 even with a valid cookie', async () => {
+    await publish(site, { age_rating: '18+' });
+    const res = await get(`/files/${sha(EPUB)}.epub`, { cookie: COOKIE_18 });
+    expect(res.status).toBe(404);
   });
 });
