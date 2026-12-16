@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import { expect } from 'vitest';
 import type { Manifest } from '../../src/storage/manifest-types.js';
 import { makeManifest } from '../fixtures/manifest.js';
 import { PUBLISH_TOKEN, type siteApp } from './app.js';
@@ -44,7 +45,7 @@ export async function publish(site: Site, overrides: Partial<Manifest> = {}): Pr
   form.append('cover', new Blob([PNG]), 'cover');
   site.tick();
   const res = await site.app.request(`/api/books/${id}`, { method: 'PUT', body: form, headers: auth });
-  if (res.status !== 201) throw new Error(`publish failed: ${res.status} ${await res.text()}`);
+  expect(res.status).toBe(201);
   return id;
 }
 
@@ -52,7 +53,7 @@ export async function publish(site: Site, overrides: Partial<Manifest> = {}): Pr
 export async function unpublish(site: Site, id: string): Promise<void> {
   site.tick();
   const res = await site.app.request(`/api/books/${id}`, { method: 'DELETE', headers: auth });
-  if (res.status !== 204) throw new Error(`unpublish failed: ${res.status}`);
+  expect(res.status).toBe(204);
 }
 
 /** Card titles of a catalogue page, in page order. */
