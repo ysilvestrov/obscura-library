@@ -1,0 +1,1 @@
+obscura-library-deploy ALL=(root) NOPASSWD: /usr/local/sbin/obscura-library-control restart, /usr/local/sbin/obscura-library-control stop

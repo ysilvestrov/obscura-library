@@ -17,6 +17,12 @@ jobs:
         with: { node-version: "24.24.0", cache: npm }
       - run: npm ci
       - run: npm test
+      - run: python3 -m unittest discover -s tests -p '*_test.py'
+      - run: bash -n deploy/bootstrap.sh && bash -n deploy/control-helper.sh
+      # setup-node installs in the runner tool cache; the host uses /usr/bin/node.
+      - name: Match host Node path for unit validation
+        run: test -e /usr/bin/node || sudo ln -s "$(command -v node)" /usr/bin/node
+      - run: systemd-analyze verify deploy/*.service deploy/*.timer
   typecheck:
     runs-on: ubuntu-24.04
     steps:
