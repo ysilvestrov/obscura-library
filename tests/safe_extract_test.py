@@ -1,4 +1,5 @@
 import importlib.util, io, pathlib, tarfile, tempfile, unittest, zipfile
+from unittest import mock
 SPEC=importlib.util.spec_from_file_location('safe_extract',pathlib.Path(__file__).parents[1]/'scripts/safe-extract.py')
 module=importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(module)
@@ -42,4 +43,61 @@ class SafeExtractTests(unittest.TestCase):
                 z.writestr('release.tgz','tgz');z.writestr('release.tgz.sha256','sum')
             module.extract_zip(archive,pathlib.Path(root)/'out')
             self.assertEqual(sorted(p.name for p in (pathlib.Path(root)/'out').iterdir()),['release.tgz','release.tgz.sha256'])
+class Zeros(io.RawIOBase):
+    def __init__(self,size): self.left=size
+    def readable(self): return True
+    def readinto(self,buffer):
+        n=min(len(buffer),self.left);buffer[:n]=bytes(n);self.left-=n;return n
+MiB=1024*1024
+class SafeExtractLimitTests(unittest.TestCase):
+    def rejected(self,call,message):
+        with self.assertRaises(ValueError) as caught: call()
+        self.assertEqual(str(caught.exception),message)
+    def test_wrapper_with_one_wrong_name_rejected_before_writes(self):
+        with tempfile.TemporaryDirectory() as root:
+            archive=pathlib.Path(root)/'bad.zip'
+            with zipfile.ZipFile(archive,'w') as z:
+                z.writestr('release.tgz','tgz');z.writestr('release.tgz.sha512','sum')
+            self.rejected(lambda: module.extract_zip(archive,pathlib.Path(root)/'out'),'Unexpected artifact wrapper')
+            self.assertFalse((pathlib.Path(root)/'out').exists())
+    def test_wrapper_symlink_member_rejected(self):
+        with tempfile.TemporaryDirectory() as root:
+            archive=pathlib.Path(root)/'link.zip'
+            with zipfile.ZipFile(archive,'w') as z:
+                link=zipfile.ZipInfo('release.tgz');link.external_attr=0o120777<<16
+                z.writestr(link,'/etc/passwd');z.writestr('release.tgz.sha256','sum')
+            self.rejected(lambda: module.extract_zip(archive,pathlib.Path(root)/'out'),'Artifact link')
+            # The wrapper directory is created before members are checked; the deployer
+            # removes its scratch directory in a finally block.
+            self.assertEqual(list((pathlib.Path(root)/'out').iterdir()),[])
+    def test_wrapper_over_256_mib_rejected_before_writes(self):
+        with tempfile.TemporaryDirectory() as root:
+            archive=pathlib.Path(root)/'big.zip'
+            with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED,compresslevel=1) as z:
+                with z.open('release.tgz','w',force_zip64=True) as target:
+                    chunk=bytes(MiB)
+                    for _ in range(257): target.write(chunk)
+                z.writestr('release.tgz.sha256','sum')
+            self.rejected(lambda: module.extract_zip(archive,pathlib.Path(root)/'out'),'Artifact too large')
+            self.assertFalse((pathlib.Path(root)/'out').exists())
+    def test_tar_member_over_128_mib_rejected_before_writes(self):
+        with tempfile.TemporaryDirectory() as root:
+            archive=pathlib.Path(root)/'big.tgz'
+            with tarfile.open(archive,'w:gz',compresslevel=1) as tar:
+                item=tarfile.TarInfo('dist/big.js');item.size=128*MiB+1
+                tar.addfile(item,io.BufferedReader(Zeros(item.size)))
+            self.rejected(lambda: module.extract_tar(archive,pathlib.Path(root)/'out'),'Archive expanded size limit')
+            self.assertFalse((pathlib.Path(root)/'out').exists())
+    def test_tar_total_over_limit_rejected_before_writes(self):
+        with tempfile.TemporaryDirectory() as root:
+            archive=tar_with(root,[('a',tarfile.REGTYPE,b'12345678'),('b',tarfile.REGTYPE,b'12345678')])
+            with mock.patch.object(module,'MAX',15):
+                self.rejected(lambda: module.extract_tar(archive,pathlib.Path(root)/'out'),'Archive expanded size limit')
+            self.assertFalse((pathlib.Path(root)/'out').exists())
+    def test_tar_total_at_limit_extracted(self):
+        with tempfile.TemporaryDirectory() as root:
+            archive=tar_with(root,[('a',tarfile.REGTYPE,b'12345678'),('b',tarfile.REGTYPE,b'12345678')])
+            with mock.patch.object(module,'MAX',16):
+                module.extract_tar(archive,pathlib.Path(root)/'out')
+            self.assertEqual(sorted(p.name for p in (pathlib.Path(root)/'out').iterdir()),['a','b'])
 if __name__=='__main__': unittest.main()

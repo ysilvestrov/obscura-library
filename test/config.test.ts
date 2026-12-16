@@ -34,6 +34,30 @@ describe('loadConfig', () => {
     );
   });
 
+  it('rejects the PUBLISH_TOKEN template placeholder', () => {
+    expect(() => loadConfig({ ...full, PUBLISH_TOKEN: 'REPLACE_WITH_openssl_rand_hex_32' })).toThrow(
+      new Error('PUBLISH_TOKEN is still the template placeholder'),
+    );
+  });
+
+  it('rejects the AGE_SECRET template placeholder', () => {
+    expect(() => loadConfig({ ...full, AGE_SECRET: 'REPLACE_WITH_openssl_rand_hex_32' })).toThrow(
+      new Error('AGE_SECRET is still the template placeholder'),
+    );
+  });
+
+  it('rejects any long PUBLISH_TOKEN that starts with REPLACE_WITH', () => {
+    expect(() => loadConfig({ ...full, PUBLISH_TOKEN: 'REPLACE_WITH_' + 'x'.repeat(40) })).toThrow(
+      new Error('PUBLISH_TOKEN is still the template placeholder'),
+    );
+  });
+
+  it('accepts a secret that only contains REPLACE_WITH after its start', () => {
+    expect(loadConfig({ ...full, AGE_SECRET: 'x' + 'REPLACE_WITH_openssl_rand_hex_32' }).ageSecret).toBe(
+      'xREPLACE_WITH_openssl_rand_hex_32',
+    );
+  });
+
   it('accepts an AGE_SECRET of 32 characters', () => {
     expect(loadConfig({ ...full, AGE_SECRET: 'a'.repeat(32) }).ageSecret).toBe('a'.repeat(32));
   });

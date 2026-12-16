@@ -15,3 +15,10 @@ export function readReleaseSha(file: string): string | undefined {
   }
   return undefined;
 }
+
+// release.json, written by CI into the artifact, is authoritative: the deployer's readiness
+// check compares /health's sha with the candidate. RELEASE_SHA is a fallback only when the
+// file is absent (a dev checkout); a present but corrupt file still means unknown.
+export function resolveReleaseSha(file: string, env: NodeJS.ProcessEnv): string | undefined {
+  return existsSync(file) ? readReleaseSha(file) : env.RELEASE_SHA;
+}

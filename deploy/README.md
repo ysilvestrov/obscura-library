@@ -134,24 +134,49 @@ sudo -u obscura-library-deploy touch /var/lib/obscura-library-deploy/state/PAUSE
 Не запускай `run-deploy.mjs` напряму: лише через одиницю, бо вона тримає `flock`.
 
 Реліз, що не пройшов готовність, позначається `failedSHA` і не розгортається повторно. Краще випусти
-новий коміт з виправленням. Якщо треба перезапустити той самий SHA: зупини таймер, візьми той самий
-замок (`flock /var/lib/obscura-library-deploy/lock`), очисти в `state/deployment.json` лише
-`failedSHA`; інші поля не чіпай і не роби цього посеред відкату (`phase` не `idle`).
+новий коміт з виправленням. Якщо треба перезапустити той самий SHA: зупини таймер, візьми замок так
+само, як у ручному відкаті нижче, і очисти в `state/deployment.json` лише `failedSHA`; інші поля не
+чіпай і не роби цього посеред відкату (`phase` не `idle`).
 
-Ручний відкат на попередній реліз:
-1. створи `PAUSED` і зупини таймер: `sudo systemctl stop obscura-library-deploy.timer`;
-2. візьми замок деплоєра й подивись `state/deployment.json`: `settledSHA`, `previousSHA`;
-3. `sudo /usr/local/sbin/obscura-library-control stop`;
-4. атомарно перемкни `current` на попередній реліз:
+### Ручний відкат на попередній реліз
 
-   ```sh
-   sudo -u obscura-library-deploy ln -s /opt/obscura-library/releases/<previousSHA> /opt/obscura-library/.current.next
-   sudo -u obscura-library-deploy mv -T /opt/obscura-library/.current.next /opt/obscura-library/current
-   ```
+Усі кроки йдуть в одній оболонці, що тримає замок деплоєра, тож таймер чи ручний запуск одиниці не
+втрутяться посередині. Спершу зупини таймер і постав паузу:
 
-5. `sudo /usr/local/sbin/obscura-library-control restart` і перевір `/health` (`sha` має бути
-   `previousSHA`);
-6. під замком онови `settledSHA` у стані; тримай `PAUSED`, доки не будеш готовий продовжити.
+```sh
+sudo systemctl stop obscura-library-deploy.timer
+sudo -u obscura-library-deploy touch /var/lib/obscura-library-deploy/state/PAUSED
+sudo -u obscura-library-deploy flock /var/lib/obscura-library-deploy/lock bash
+```
+
+Далі — у відкритій оболонці (замок тримається до `exit`):
+
+```sh
+cat /var/lib/obscura-library-deploy/state/deployment.json   # phase має бути "idle"
+BAD=<settledSHA з файлу>
+PREV=<previousSHA з файлу>
+sudo -n /usr/local/sbin/obscura-library-control stop
+ln -s /opt/obscura-library/releases/$PREV /opt/obscura-library/.current.next
+mv -T /opt/obscura-library/.current.next /opt/obscura-library/current
+sudo -n /usr/local/sbin/obscura-library-control restart
+curl -s http://127.0.0.1:8789/health   # sha має бути $PREV
+node -e '
+const fs = require("fs");
+const f = "/var/lib/obscura-library-deploy/state/deployment.json";
+const s = JSON.parse(fs.readFileSync(f, "utf8"));
+if (s.phase !== "idle") throw Error("phase " + s.phase);
+Object.assign(s, { settledSHA: process.argv[1], previousSHA: null, failedSHA: process.argv[2] });
+fs.writeFileSync(f + ".next", JSON.stringify(s) + "\n", { mode: 0o600 });
+fs.renameSync(f + ".next", f);
+' "$PREV" "$BAD"
+exit
+```
+
+Останній крок робить `$PREV` розгорнутим релізом і записує поганий SHA у `failedSHA`. Без цього,
+щойно ти знімеш `PAUSED`, деплоєр побачив би той самий SHA на `main` і розгорнув би його знову; з
+`failedSHA` він його тримає, доки на `main` не з'явиться новий коміт. Тримай `PAUSED`, доки не будеш
+готовий продовжити, потім видали файл і знову запусти таймер:
+`sudo systemctl start obscura-library-deploy.timer`.
 
 Дані бібліотеки при відкаті не чистяться і не відновлюються з копії: попередній реліз працює з тією
 самою базою.
