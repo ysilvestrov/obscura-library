@@ -267,6 +267,32 @@ select {
   font-size: 13px;
 }
 
+.filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.filters .button {
+  align-self: flex-end;
+}
+
+.empty {
+  color: var(--text-secondary);
+}
+
+.links {
+  padding-left: 0;
+  list-style: none;
+}
+
+.links li {
+  margin: 6px 0;
+}
+
 .pager {
   display: flex;
   justify-content: center;

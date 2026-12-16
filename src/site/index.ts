@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Hono } from 'hono';
 import type { AppDeps } from '../app.js';
+import { registerCatalog } from './catalog.js';
 import { isCorePath, siteHeaders } from './headers.js';
 import { AboutPage, renderNotFound, renderPage } from './pages.js';
 
@@ -31,6 +32,8 @@ export function registerSite(app: Hono, deps: AppDeps): void {
   });
 
   app.get('/about', (c) => renderPage(c, AboutPage({ contactEmail: deps.config.contactEmail })));
+
+  registerCatalog(app, deps.db);
 
   app.notFound((c) => (isCorePath(c.req.path) ? c.text('404 Not Found', 404) : renderNotFound(c)));
 }

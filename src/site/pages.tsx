@@ -61,5 +61,17 @@ export function ServerErrorPage() {
   );
 }
 
+export function BadRequestPage() {
+  return (
+    <Layout title="Некоректний запит" noindex={true}>
+      <h1>Некоректний запит</h1>
+      <p>
+        Адреса містить хибне значення. <a href="/">До каталогу</a>
+      </p>
+    </Layout>
+  );
+}
+
+export const renderBadRequest = (c: Context) => renderPage(c, <BadRequestPage />, 400);
 export const renderNotFound = (c: Context) => renderPage(c, <NotFoundPage />, 404);
 export const renderServerError = (c: Context) => renderPage(c, <ServerErrorPage />, 500);

@@ -24,6 +24,9 @@ describe('GET /static/:name', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('image/svg+xml');
     expect(res.headers.get('cache-control')).toBe('public, max-age=86400');
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(
+      new Uint8Array(fs.readFileSync(path.join(REPO_PUBLIC, 'favicon.svg'))),
+    );
   });
 
   it.each([
