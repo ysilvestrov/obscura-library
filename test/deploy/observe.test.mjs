@@ -51,6 +51,36 @@ it('rejects a restart during startup', async () => {
   expect(await run({ probes: Array(10).fill(down), restarts })).toEqual({ value: false, time: 10, probeCalls: 1 });
 });
 
+// A probe that itself takes time: it moves the clock to `at` before it answers.
+function slowFirstProbe(at) {
+  let time = 0;
+  let calls = 0;
+  const result = observeReadiness({
+    probe: async () => {
+      calls++;
+      if (calls === 1) time = at;
+      return true;
+    },
+    restarts: async () => 0,
+    now: () => time,
+    sleep: async (ms) => {
+      time += ms;
+    },
+    startupMs: 30,
+    stableMs: 60,
+    intervalMs: 10,
+  });
+  return result.then((value) => ({ value, calls }));
+}
+
+it('does not count a healthy answer that arrives after the startup deadline', async () => {
+  expect(await slowFirstProbe(31)).toEqual({ value: false, calls: 1 });
+});
+
+it('counts a healthy answer that arrives exactly at the startup deadline', async () => {
+  expect(await slowFirstProbe(30)).toEqual({ value: true, calls: 8 });
+});
+
 function fakeFetch(response) {
   const requests = [];
   const fetch = async (url) => {

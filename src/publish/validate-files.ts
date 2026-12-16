@@ -15,14 +15,17 @@ function startsWith(bytes: Uint8Array, prefix: ArrayLike<number>, at = 0): boole
 }
 
 // OCF: the first zip entry is `mimetype`, stored without compression, holding
-// `application/epub+zip`. The content is compared directly; header sizes are not trusted.
+// exactly `application/epub+zip`: both header sizes must be 20 and the bytes must match.
 function isEpub(b: Uint8Array): boolean {
   if (!startsWith(b, ZIP_LOCAL) || b.length < 30) return false;
   const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const method = view.getUint16(8, true);
+  const compressedSize = view.getUint32(18, true);
+  const uncompressedSize = view.getUint32(22, true);
   const nameLength = view.getUint16(26, true);
   const extraLength = view.getUint16(28, true);
-  if (method !== 0 || nameLength !== MIMETYPE_NAME.length) return false;
+  if (method !== 0 || compressedSize !== EPUB_MIMETYPE.length || uncompressedSize !== EPUB_MIMETYPE.length) return false;
+  if (nameLength !== MIMETYPE_NAME.length) return false;
   if (!startsWith(b, MIMETYPE_NAME, 30)) return false;
   return startsWith(b, EPUB_MIMETYPE, 30 + nameLength + extraLength);
 }

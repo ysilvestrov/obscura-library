@@ -49,6 +49,14 @@ describe('fileKind', () => {
     expect(fileKind(zipEntry('mimetype', 'application/zip'))).toBe(null);
   });
 
+  it('rejects a mimetype entry with trailing bytes and matching sizes', () => {
+    expect(fileKind(zipEntry('mimetype', 'application/epub+zipX'))).toBe(null);
+  });
+
+  it('accepts the exact mimetype entry', () => {
+    expect(fileKind(zipEntry('mimetype', 'application/epub+zip'))).toBe('epub');
+  });
+
   it('rejects a zip cut inside the mimetype content', () => {
     expect(fileKind(zipEntry('mimetype', 'application/epub+zi'))).toBe(null);
   });

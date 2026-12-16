@@ -19,7 +19,10 @@ export async function observeReadiness({
   };
   while (true) {
     if ((await restarts()) !== initial) return false;
-    if (await healthy()) break;
+    if (await healthy()) {
+      if (now() > startDeadline) return false;
+      break;
+    }
     if (now() >= startDeadline) return false;
     await sleep(Math.min(intervalMs, startDeadline - now()));
   }

@@ -44,6 +44,12 @@ describe('ManifestSchema', () => {
     expect(parse(makeManifest({ genres: [{ code: '', label_uk: 'Ж', label_en: 'G' }] }))).toBe(false);
   });
 
+  it('rejects a whitespace-only genre code and stores a padded one trimmed', () => {
+    expect(parse(makeManifest({ genres: [{ code: ' \t ', label_uk: 'Ж', label_en: 'G' }] }))).toBe(false);
+    const r = ManifestSchema.parse(makeManifest({ genres: [{ code: ' thriller ', label_uk: 'Т', label_en: 'T' }] }));
+    expect(r.genres.map((g) => g.code)).toEqual(['thriller']);
+  });
+
   it('accepts 0 and 10 genres and rejects 11', () => {
     const genre = (i: number) => ({ code: `g${i}`, label_uk: 'Ж', label_en: 'G' });
     expect(parse(makeManifest({ genres: [] }))).toBe(true);

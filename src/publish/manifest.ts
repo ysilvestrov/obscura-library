@@ -20,7 +20,7 @@ export const ManifestSchema = z
     annotation: z.string().max(5000),
     authors: z.array(z.object({ display_name: z.string().trim().min(1) })).min(1).max(20),
     genres: z
-      .array(z.object({ code: z.string().min(1), label_uk: z.string(), label_en: z.string() }))
+      .array(z.object({ code: z.string().trim().min(1), label_uk: z.string(), label_en: z.string() }))
       .max(10),
     age_rating: z.enum(['0+', '16+', '18+']),
     ai_involvement: z.enum(['manual', 'assisted', 'generated', 'unknown']),
