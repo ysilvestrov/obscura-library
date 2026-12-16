@@ -1,0 +1,4 @@
+test/fixtures/*.epub binary
+test/fixtures/*.pdf binary
+test/fixtures/*.png binary
+test/fixtures/*.jpg binary
