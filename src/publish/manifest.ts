@@ -9,8 +9,8 @@ const sha256 = z.string().regex(/^[a-f0-9]{64}$/);
 const fileRef = z.object({ sha256, size: z.int().min(1) });
 
 const run = z.object({ text: z.string(), bold: z.boolean().optional(), italic: z.boolean().optional() });
-const section = z.object({ title: z.string().max(300), paragraphs: z.array(z.array(run)) });
-const part = z.object({ title: z.string().max(300).optional(), sections: z.array(section) });
+const section = z.object({ title: z.string(), paragraphs: z.array(z.array(run)) });
+const part = z.object({ title: z.string().optional(), sections: z.array(section) });
 
 export const ManifestSchema = z
   .strictObject({
@@ -18,14 +18,14 @@ export const ManifestSchema = z
     title: z.string().min(1).max(300),
     language: z.string().max(8).regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,4})?$/),
     annotation: z.string().max(5000),
-    authors: z.array(z.object({ display_name: z.string().min(1).max(200) })).min(1).max(20),
+    authors: z.array(z.object({ display_name: z.string() })).min(1).max(20),
     genres: z
-      .array(z.object({ code: z.string().min(1).max(64), label_uk: z.string().min(1).max(200), label_en: z.string().min(1).max(200) }))
+      .array(z.object({ code: z.string(), label_uk: z.string(), label_en: z.string() }))
       .max(10),
     age_rating: z.enum(['0+', '16+', '18+']),
     ai_involvement: z.enum(['manual', 'assisted', 'generated', 'unknown']),
     ai_share: z.unknown().optional(),
-    cycle_title: z.string().min(1).max(300).optional(),
+    cycle_title: z.string().optional(),
     cycle_number: z.int().min(1).optional(),
     word_count: z.int().min(0),
     parts: z.array(part).min(1),

@@ -77,7 +77,7 @@ beforeEach(() => {
     AGE_SECRET: 'cd'.repeat(32),
     PUBLIC_BASE_URL: 'https://obscurabooks.com',
   });
-  const log = pino({}, { write: (s: string) => void lines.push(s) });
+  const log = pino({ base: null, timestamp: false }, { write: (s: string) => void lines.push(s) });
   app = createApp({ config, db, files, log, now: () => new Date(clock) });
 });
 
@@ -159,14 +159,14 @@ describe('PUT /api/books/:id', () => {
     const res = await put(pkg().form, ID, { authorization: `Bearer ${wrong}`, 'cf-connecting-ip': '203.0.113.7' });
     expect(res.status).toBe(401);
     expect(lines.length).toBe(1);
-    expect(JSON.parse(lines[0] ?? '')).toMatchObject({ level: 40, event: 'publish_auth_failed', ip: '203.0.113.7' });
+    expect(JSON.parse(lines[0] ?? '')).toEqual({ level: 40, event: 'publish_auth_failed', ip: '203.0.113.7' });
     expect(lines.join('')).not.toContain(wrong);
     expect(lines.join('')).not.toContain(TOKEN);
   });
 
   it('logs a null ip when neither cf-connecting-ip nor a socket is known', async () => {
     await put(pkg().form, ID, {});
-    expect(JSON.parse(lines[0] ?? '')).toMatchObject({ event: 'publish_auth_failed', ip: null });
+    expect(JSON.parse(lines[0] ?? '')).toEqual({ level: 40, event: 'publish_auth_failed', ip: null });
   });
 
   it('rejects an edition_id that is not a UUID with 400', async () => {
@@ -187,17 +187,14 @@ describe('PUT /api/books/:id', () => {
     function streamed(total: number, headers: Record<string, string> = auth) {
       const counter = { pulled: 0 };
       const chunk = new Uint8Array(MiB);
-      const body = new ReadableStream<Uint8Array>(
-        {
-          pull(controller) {
-            const n = Math.min(MiB, total - counter.pulled);
-            counter.pulled += n;
-            controller.enqueue(chunk.subarray(0, n));
-            if (counter.pulled === total) controller.close();
-          },
-        },
-        { highWaterMark: 0 },
-      );
+      async function* chunks() {
+        for (let sent = 0; sent < total; sent += MiB) {
+          const n = Math.min(MiB, total - sent);
+          counter.pulled += n;
+          yield chunk.subarray(0, n);
+        }
+      }
+      const body = ReadableStream.from(chunks());
       const init = {
         method: 'PUT',
         headers: { ...headers, 'content-type': 'multipart/form-data; boundary=x' },
@@ -387,6 +384,22 @@ describe('PUT /api/books/:id', () => {
     ]).toContainEqual([books[0]?.title, sections]);
     const referenced = [...referencedFiles(db)].sort();
     expect(onDisk()).toEqual(referenced);
+  });
+
+  it('rolls back and removes the new files when the database step fails after the puts (Focus 4)', async () => {
+    expect((await put(pkg().form)).status).toBe(201);
+    const before = onDisk();
+    db.exec(`create trigger fail_boom before insert on sections when new.title = 'boom'
+             begin select raise(abort, 'boom'); end`);
+    const boom = { title: 'Зламана', parts: [{ sections: [{ title: 'boom', paragraphs: [] }] }] };
+    const res = await put(pkg({ cover: JPG, overrides: boom }).form);
+    expect(res.status).toBe(500);
+    expect(rows('select title, cover_ext from books')).toEqual([{ title: 'Нічний ліс', cover_ext: 'png' }]);
+    expect(rows('select position from sections').length).toBe(4);
+    expect(onDisk()).toEqual(before);
+    const next = await put(pkg({ cover: JPG, overrides: { title: 'Після збою' } }).form);
+    expect(next.status).toBe(200);
+    expect(onDisk()).toEqual(namesOf({ cover: JPG, coverExt: 'jpg' }));
   });
 
   it('removes the old cover file when the cover changes', async () => {
