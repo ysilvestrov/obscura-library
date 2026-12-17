@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { booksWord } from '../../src/site/catalog.js';
+import { setAssetVersions } from '../../src/site/layout.js';
 import { siteApp } from './app.js';
-import { cardTitles, publish, unpublish, type Site } from './fixtures.js';
+import { cardTitles, MADE_UP_VERSIONS, publish, unpublish, type Site } from './fixtures.js';
 
 let site: Site;
 beforeEach(() => {
   site = siteApp();
+  // Made-up versions after siteApp set the real ones: the real ones are pinned in static.test.ts.
+  setAssetVersions(MADE_UP_VERSIONS);
 });
 afterEach(() => site.close());
 
@@ -121,6 +124,7 @@ describe('GET / filters', () => {
     await publish(site, { title: 'Нуль', age_rating: '0+', ai_involvement: 'manual' });
     await publish(site, { title: 'Шістнадцять', age_rating: '16+', ai_involvement: 'generated' });
     await publish(site, { title: 'Вісімнадцять', age_rating: '18+', ai_involvement: 'assisted' });
+    await publish(site, { title: 'Правлене', age_rating: '16+', ai_involvement: 'ai_edited' });
   };
 
   it('age=18+ shows only 18+ books and keeps the choice selected', async () => {
@@ -135,15 +139,28 @@ describe('GET / filters', () => {
     expect(cardTitles((await get('/?ai=generated')).html)).toEqual(['Шістнадцять']);
   });
 
+  it('ai=ai_edited shows only books with human edits and keeps the choice selected', async () => {
+    await library();
+    const { html } = await get('/?ai=ai_edited');
+    expect(cardTitles(html)).toEqual(['Правлене']);
+    expect(html).toContain('<option value="ai_edited" selected="">ШІ з правками людини</option>');
+  });
+
   it('unknown age and ai values are ignored', async () => {
     await library();
-    expect(cardTitles((await get('/?age=99')).html)).toEqual(['Вісімнадцять', 'Шістнадцять', 'Нуль']);
-    expect(cardTitles((await get('/?ai=robot')).html)).toEqual(['Вісімнадцять', 'Шістнадцять', 'Нуль']);
+    expect(cardTitles((await get('/?age=99')).html)).toEqual(['Правлене', 'Вісімнадцять', 'Шістнадцять', 'Нуль']);
+    expect(cardTitles((await get('/?ai=robot')).html)).toEqual(['Правлене', 'Вісімнадцять', 'Шістнадцять', 'Нуль']);
+    expect(cardTitles((await get('/?ai=ai-edited')).html)).toEqual(['Правлене', 'Вісімнадцять', 'Шістнадцять', 'Нуль']);
   });
 
   it('an empty submitted form shows every book', async () => {
     await library();
-    expect(cardTitles((await get('/?author=&genre=&age=&ai=&q=')).html)).toEqual(['Вісімнадцять', 'Шістнадцять', 'Нуль']);
+    expect(cardTitles((await get('/?author=&genre=&age=&ai=&q=')).html)).toEqual([
+      'Правлене',
+      'Вісімнадцять',
+      'Шістнадцять',
+      'Нуль',
+    ]);
   });
 
   it('author and genre filter by slug and code; an unknown one gives an empty list', async () => {
@@ -174,7 +191,11 @@ describe('GET / filters', () => {
     expect(html).toContain('<option value="yarema-buk">Ярема Бук</option>');
     expect(html).toContain('<option value="horror">Жахи</option>');
     expect(html).toContain('<option value="16+">16+</option>');
-    expect(html).toContain('<option value="generated">Згенеровано ШІ</option>');
+    expect(html).toContain(
+      '<select name="ai"><option value="">Будь-яка</option><option value="manual">Власноруч</option>' +
+        '<option value="assisted">З допомогою ШІ</option><option value="ai_edited">ШІ з правками людини</option>' +
+        '<option value="generated">Згенеровано ШІ</option><option value="unknown">Невідомо</option></select>',
+    );
   });
 });
 
@@ -209,11 +230,13 @@ describe('GET / indexing', () => {
 });
 
 describe('book cards', () => {
-  it('an 18+ card shows the 18+ badge and the AI statement', async () => {
-    const id = await publish(site, { title: 'Ніч', age_rating: '18+', ai_involvement: 'assisted' });
+  it('an 18+ card shows the 18+ badge and the AI statement as an icon with the text as its hint', async () => {
+    const id = await publish(site, { title: 'Ніч', age_rating: '18+', ai_involvement: 'ai_edited' });
     const { html } = await get('/');
-    expect(html).toContain('<span class="badge">18+</span>');
-    expect(html).toContain('Участь ШІ (за словами автора): З допомогою ШІ');
+    expect(html).toContain(
+      '<p class="meta"><span class="badge">18+</span> <img class="ai-icon" src="/static/ai-ai-edited.png?v=333333333333" width="32" height="32" ' +
+        'alt="Участь ШІ (за словами автора): ШІ з правками людини" title="Участь ШІ (за словами автора): ШІ з правками людини"/></p>',
+    );
     expect(html).toContain(`<h3 class="card-title"><a href="/books/${id}">Ніч</a></h3>`);
   });
 

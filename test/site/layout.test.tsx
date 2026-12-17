@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AGE_LABELS, AI_LABELS, aiStatement } from '../../src/site/labels.js';
-import { Layout, setAssetVersions } from '../../src/site/layout.js';
+import { AiIcon, Layout, setAssetVersions } from '../../src/site/layout.js';
+import { MADE_UP_VERSIONS } from './fixtures.js';
 
 const render = (node: unknown) => String(node);
 const footerOf = (html: string) => html.slice(html.indexOf('<footer'), html.indexOf('</footer>') + '</footer>'.length);
@@ -8,7 +9,7 @@ const headerOf = (html: string) => html.slice(html.indexOf('<header'), html.inde
 const WRITTEN_IN = '<a href="https://obscurawriter.com">Написано в Obscura</a>';
 
 // Made-up versions: the real ones are the files' hashes, pinned in static.test.ts.
-setAssetVersions({ 'site.css': 'aaaaaaaaaaaa', 'favicon.svg': 'bbbbbbbbbbbb' });
+setAssetVersions(MADE_UP_VERSIONS);
 
 describe('Layout', () => {
   const page = render(
@@ -25,7 +26,11 @@ describe('Layout', () => {
   it('declares Ukrainian and links the stylesheet and icon from /static with their versions', () => {
     expect(page).toContain('<html lang="uk">');
     expect(page).toContain('<link rel="stylesheet" href="/static/site.css?v=aaaaaaaaaaaa"/>');
-    expect(page).toContain('<link rel="icon" href="/static/favicon.svg?v=bbbbbbbbbbbb" type="image/svg+xml"/>');
+    expect(page).toContain(
+      '<link rel="icon" href="/static/favicon.svg?v=bbbbbbbbbbbb" type="image/svg+xml"/>' +
+        '<link rel="icon" href="/static/favicon-32.png?v=cccccccccccc" type="image/png" sizes="32x32"/>' +
+        '<link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v=dddddddddddd"/>',
+    );
     expect(headerOf(page)).toContain('<img src="/static/favicon.svg?v=bbbbbbbbbbbb" alt="" width="32" height="32"/>');
   });
 
@@ -93,6 +98,7 @@ describe('labels', () => {
     expect(AI_LABELS).toEqual({
       manual: 'Власноруч',
       assisted: 'З допомогою ШІ',
+      ai_edited: 'ШІ з правками людини',
       generated: 'Згенеровано ШІ',
       unknown: 'Невідомо',
     });
@@ -100,5 +106,21 @@ describe('labels', () => {
 
   it('states AI involvement as the author’s claim', () => {
     expect(aiStatement('assisted')).toBe('Участь ШІ (за словами автора): З допомогою ШІ');
+    expect(aiStatement('ai_edited')).toBe('Участь ШІ (за словами автора): ШІ з правками людини');
+  });
+});
+
+describe('AiIcon', () => {
+  it.each([
+    ['manual', '/static/ai-manual.png?v=111111111111', 'Власноруч'],
+    ['assisted', '/static/ai-assisted.png?v=222222222222', 'З допомогою ШІ'],
+    ['ai_edited', '/static/ai-ai-edited.png?v=333333333333', 'ШІ з правками людини'],
+    ['generated', '/static/ai-generated.png?v=444444444444', 'Згенеровано ШІ'],
+    ['unknown', '/static/ai-unknown.png?v=555555555555', 'Невідомо'],
+  ] as const)('%s is its own icon with the full statement as alt and title', (ai, src, label) => {
+    const text = `Участь ШІ (за словами автора): ${label}`;
+    expect(render(<AiIcon ai={ai} />)).toBe(
+      `<img class="ai-icon" src="${src}" width="32" height="32" alt="${text}" title="${text}"/>`,
+    );
   });
 });

@@ -139,6 +139,9 @@ describe('end to end: three published books', () => {
       '/genres/thriller',
       '/series',
       '/series/lisy',
+      '/static/ai-assisted.png?v=<hash>',
+      '/static/apple-touch-icon.png?v=<hash>',
+      '/static/favicon-32.png?v=<hash>',
       '/static/favicon.svg?v=<hash>',
       '/static/site.css?v=<hash>',
     ]));

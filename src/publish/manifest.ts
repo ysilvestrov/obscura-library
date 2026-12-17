@@ -35,7 +35,7 @@ export const ManifestSchema = z
       )
       .max(10),
     age_rating: z.enum(['0+', '16+', '18+']),
-    ai_involvement: z.enum(['manual', 'assisted', 'generated', 'unknown']),
+    ai_involvement: z.enum(['manual', 'assisted', 'ai_edited', 'generated', 'unknown']),
     ai_share: z.unknown().optional(),
     cycle_title: z.string().optional(),
     cycle_number: z.int().min(1).optional(),

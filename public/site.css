@@ -287,6 +287,22 @@ select {
   font-size: 13px;
 }
 
+/* The AI statement icon sits on the badge's middle line; .card .ai-icon beats .card img,
+   which would stretch it to the card's width. */
+.meta .badge,
+.ai-icon,
+.card .ai-icon {
+  vertical-align: middle;
+}
+
+.ai-icon,
+.card .ai-icon {
+  display: inline-block;
+  width: 32px;
+  height: 32px;
+  border-radius: 0;
+}
+
 .filters label {
   display: flex;
   flex-direction: column;

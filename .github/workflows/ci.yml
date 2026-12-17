@@ -84,6 +84,13 @@ jobs:
           test -f "$extracted/dist/index.js"
           test -f "$extracted/dist/public/site.css"
           test -f "$extracted/dist/public/favicon.svg"
+          test -f "$extracted/dist/public/favicon-32.png"
+          test -f "$extracted/dist/public/apple-touch-icon.png"
+          test -f "$extracted/dist/public/ai-manual.png"
+          test -f "$extracted/dist/public/ai-assisted.png"
+          test -f "$extracted/dist/public/ai-ai-edited.png"
+          test -f "$extracted/dist/public/ai-generated.png"
+          test -f "$extracted/dist/public/ai-unknown.png"
   package:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [test, typecheck, build]

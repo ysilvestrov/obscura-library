@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { Context, Hono } from 'hono';
-import { AGE_LABELS, aiStatement } from './labels.js';
-import { Layout } from './layout.js';
+import { AGE_LABELS } from './labels.js';
+import { AiIcon, Layout } from './layout.js';
 import { renderNotFound, renderPage } from './pages.js';
 import { type BookPage, getBook } from './queries.js';
 
@@ -72,7 +72,7 @@ function BookView({ book }: { book: BookPage }) {
               <>{i > 0 ? ', ' : null}<a href={`/genres/${encodeURIComponent(g.code)}`}>{g.label}</a></>
             ))}
           </p>
-          <p class="meta"><span class="badge">{AGE_LABELS[book.ageRating]}</span> {aiStatement(book.aiInvolvement)}</p>
+          <p class="meta"><span class="badge">{AGE_LABELS[book.ageRating]}</span> <AiIcon ai={book.aiInvolvement} /></p>
           <p class="meta">{`Слів: ${book.wordCount}`}</p>
           <p class="actions">
             <a class="button" href={read(1)}>Читати</a> <Download book={book} fmt="epub" />{' '}

@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { excerpt } from '../../src/site/book.js';
+import { setAssetVersions } from '../../src/site/layout.js';
 import { getBook } from '../../src/site/queries.js';
 import { ENV, siteApp } from './app.js';
-import { COVER_SHA, EPUB, PDF, publish, sha, type Site } from './fixtures.js';
+import { COVER_SHA, EPUB, MADE_UP_VERSIONS, PDF, publish, sha, type Site } from './fixtures.js';
 
 let site: Site;
 beforeEach(() => {
   site = siteApp();
+  // Made-up versions after siteApp set the real ones: the real ones are pinned in static.test.ts.
+  setAssetVersions(MADE_UP_VERSIONS);
 });
 afterEach(() => site.close());
 
@@ -107,7 +110,10 @@ describe('GET /books/:id', () => {
     expect(html).toContain(
       '<p class="meta"><a href="/genres/sf_fantasy">Фентезі</a>, <a href="/genres/thriller">Трилер</a></p>',
     );
-    expect(html).toContain('<p class="meta"><span class="badge">16+</span> Участь ШІ (за словами автора): З допомогою ШІ</p>');
+    expect(html).toContain(
+      '<p class="meta"><span class="badge">16+</span> <img class="ai-icon" src="/static/ai-assisted.png?v=222222222222" width="32" height="32" ' +
+        'alt="Участь ШІ (за словами автора): З допомогою ШІ" title="Участь ШІ (за словами автора): З допомогою ШІ"/></p>',
+    );
     expect(html).toContain('<p class="meta">Слів: 1234</p>');
     expect(html).toContain(`<a class="button" href="/books/${id}/read/1">Читати</a>`);
     expect(html).toContain('<p>Перший абзац.</p><p>Другий абзац.</p>');

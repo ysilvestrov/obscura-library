@@ -15,7 +15,7 @@ export interface AppDeps {
   files: FileStore;
   log: Logger;
   now(): Date;
-  // Directory with site.css and favicon.svg; defaults to dist/public next to the compiled site.
+  // Directory with the files /static serves (site.css, icons); defaults to dist/public next to the compiled site.
   publicDir?: string;
 }
 

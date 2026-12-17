@@ -25,7 +25,7 @@ export interface ManifestFile {
 }
 
 export type AgeRating = '0+' | '16+' | '18+';
-export type AiInvolvement = 'manual' | 'assisted' | 'generated' | 'unknown';
+export type AiInvolvement = 'manual' | 'assisted' | 'ai_edited' | 'generated' | 'unknown';
 
 export interface Manifest {
   schema: 1;
