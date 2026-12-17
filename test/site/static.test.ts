@@ -44,7 +44,7 @@ describe('GET /static/:name', () => {
     ['site.css', '?v=a3b3b3533abb'],
     ['favicon.svg', '?v=16d6b254a92a'],
     ['favicon-32.png', '?v=cbf276310eda'],
-    ['apple-touch-icon.png', '?v=f79bc402d281'],
+    ['apple-touch-icon.png', '?v=0d8af4e4e479'],
     ['ai-manual.png', '?v=745bf9859f99'],
     ['ai-assisted.png', '?v=46391d7ba6af'],
     ['ai-ai-edited.png', '?v=25e2148c0c43'],
@@ -63,7 +63,7 @@ describe('GET /static/:name', () => {
       '<link rel="stylesheet" href="/static/site.css?v=a3b3b3533abb"/>' +
         '<link rel="icon" href="/static/favicon.svg?v=16d6b254a92a" type="image/svg+xml"/>' +
         '<link rel="icon" href="/static/favicon-32.png?v=cbf276310eda" type="image/png" sizes="32x32"/>' +
-        '<link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v=f79bc402d281"/>',
+        '<link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v=0d8af4e4e479"/>',
     );
   });
 
