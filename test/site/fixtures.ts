@@ -2,10 +2,25 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { expect } from 'vitest';
 import type { Manifest } from '../../src/storage/manifest-types.js';
+import type { AssetVersions } from '../../src/site/layout.js';
 import { makeManifest } from '../fixtures/manifest.js';
 import { PUBLISH_TOKEN, type siteApp } from './app.js';
 
 export type Site = ReturnType<typeof siteApp>;
+
+// Made-up static file versions for page tests: the real ones, the files' hashes, are pinned
+// in static.test.ts and only there.
+export const MADE_UP_VERSIONS: AssetVersions = {
+  'site.css': 'aaaaaaaaaaaa',
+  'favicon.svg': 'bbbbbbbbbbbb',
+  'favicon-32.png': 'cccccccccccc',
+  'apple-touch-icon.png': 'dddddddddddd',
+  'ai-manual.png': '111111111111',
+  'ai-assisted.png': '222222222222',
+  'ai-ai-edited.png': '333333333333',
+  'ai-generated.png': '444444444444',
+  'ai-unknown.png': '555555555555',
+};
 
 export const read = (name: string) => new Uint8Array(fs.readFileSync(new URL(`../fixtures/${name}`, import.meta.url)));
 export const EPUB = read('min.epub');

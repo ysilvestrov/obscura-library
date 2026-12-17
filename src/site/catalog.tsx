@@ -2,8 +2,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { Context, Hono } from 'hono';
 import type { Child } from 'hono/jsx';
 import type { AgeRating, AiInvolvement } from '../storage/manifest-types.js';
-import { AGE_LABELS, AI_LABELS, aiStatement } from './labels.js';
-import { Layout } from './layout.js';
+import { AGE_LABELS, AI_LABELS } from './labels.js';
+import { AiIcon, Layout } from './layout.js';
 import { renderBadRequest, renderNotFound, renderPage } from './pages.js';
 import {
   type BookCard,
@@ -18,7 +18,7 @@ import {
 } from './queries.js';
 
 const AGES: readonly AgeRating[] = ['0+', '16+', '18+'];
-const AIS: readonly AiInvolvement[] = ['manual', 'assisted', 'generated', 'unknown'];
+const AIS: readonly AiInvolvement[] = ['manual', 'assisted', 'ai_edited', 'generated', 'unknown'];
 
 /** `page` absent → 1; a whole number ≥ 1 written without sign or leading zero; otherwise null. */
 export function parsePage(raw: string | undefined): number | null {
@@ -78,7 +78,7 @@ export function Card({ book, inSeries = false }: { book: BookCard; inSeries?: bo
         ))}
       </p>
       <SeriesLine book={book} inSeries={inSeries} />
-      <p class="meta"><span class="badge">{AGE_LABELS[book.ageRating]}</span> {aiStatement(book.aiInvolvement)}</p>
+      <p class="meta"><span class="badge">{AGE_LABELS[book.ageRating]}</span> <AiIcon ai={book.aiInvolvement} /></p>
     </li>
   );
 }

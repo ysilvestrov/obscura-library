@@ -10,7 +10,7 @@ import { registerDiscovery } from './discovery.js';
 import { registerAge } from './age-gate.js';
 import { registerFiles } from './files.js';
 import { isCorePath, siteHeaders } from './headers.js';
-import { type AssetVersions, setAssetVersions } from './layout.js';
+import { type AssetVersions, STATIC_NAMES, type StaticName, setAssetVersions } from './layout.js';
 import { AboutPage, renderNotFound, renderPage } from './pages.js';
 import { registerReader } from './reader.js';
 import { registerSeries } from './series.js';
@@ -22,9 +22,16 @@ export function publicDirFor(moduleUrl: string): string {
 }
 
 // The only files /static serves: a fixed map, never a path built from the request.
-const STATIC_TYPES: Readonly<Record<keyof AssetVersions, string>> = {
+const STATIC_TYPES: Readonly<Record<StaticName, string>> = {
   'site.css': 'text/css; charset=utf-8',
   'favicon.svg': 'image/svg+xml',
+  'favicon-32.png': 'image/png',
+  'apple-touch-icon.png': 'image/png',
+  'ai-manual.png': 'image/png',
+  'ai-assisted.png': 'image/png',
+  'ai-ai-edited.png': 'image/png',
+  'ai-generated.png': 'image/png',
+  'ai-unknown.png': 'image/png',
 };
 
 // Pages link each file as /static/<name>?v=<first 12 hex of its sha256>, so a changed file
@@ -43,13 +50,14 @@ interface StaticFile {
 // Reads each static file once, at startup: the bytes served are the bytes hashed.
 function loadStatic(publicDir: string): { files: ReadonlyMap<string, StaticFile>; versions: AssetVersions } {
   const files = new Map<string, StaticFile>();
-  const version = (name: keyof AssetVersions) => {
+  const versions = {} as Record<StaticName, string>;
+  for (const name of STATIC_NAMES) {
     const bytes = new Uint8Array(readFileSync(path.join(publicDir, name)));
     const v = createHash('sha256').update(bytes).digest('hex').slice(0, 12);
     files.set(name, { type: STATIC_TYPES[name], bytes, version: v });
-    return v;
-  };
-  return { versions: { 'site.css': version('site.css'), 'favicon.svg': version('favicon.svg') }, files };
+    versions[name] = v;
+  }
+  return { versions, files };
 }
 
 export function registerSite(app: Hono, deps: AppDeps): void {

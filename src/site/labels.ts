@@ -5,6 +5,7 @@ export const AGE_LABELS: Record<AgeRating, string> = { '0+': '0+', '16+': '16+',
 export const AI_LABELS: Record<AiInvolvement, string> = {
   manual: 'Власноруч',
   assisted: 'З допомогою ШІ',
+  ai_edited: 'ШІ з правками людини',
   generated: 'Згенеровано ШІ',
   unknown: 'Невідомо',
 };

@@ -106,6 +106,18 @@ describe('ManifestSchema', () => {
     expect(parse({ ...makeManifest(), age_rating })).toBe(true);
   });
 
+  it.each([['manual'], ['assisted'], ['ai_edited'], ['generated'], ['unknown']])(
+    'accepts ai_involvement %s',
+    (ai_involvement) => {
+      expect(ManifestSchema.parse({ ...makeManifest(), ai_involvement }).ai_involvement).toBe(ai_involvement);
+    },
+  );
+
+  it('rejects ai_involvement spelled ai-edited or AI_EDITED', () => {
+    expect(parse({ ...makeManifest(), ai_involvement: 'ai-edited' })).toBe(false);
+    expect(parse({ ...makeManifest(), ai_involvement: 'AI_EDITED' })).toBe(false);
+  });
+
   it('rejects age rating 12+ and an unknown ai_involvement', () => {
     expect(parse({ ...makeManifest(), age_rating: '12+' })).toBe(false);
     expect(parse({ ...makeManifest(), ai_involvement: 'some' })).toBe(false);

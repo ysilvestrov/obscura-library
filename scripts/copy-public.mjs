@@ -6,5 +6,15 @@ import { fileURLToPath } from "node:url";
 const root = new URL("../", import.meta.url);
 const target = fileURLToPath(new URL("dist/public/", root));
 mkdirSync(target, { recursive: true });
-for (const name of ["site.css", "favicon.svg"])
+for (const name of [
+  "site.css",
+  "favicon.svg",
+  "favicon-32.png",
+  "apple-touch-icon.png",
+  "ai-manual.png",
+  "ai-assisted.png",
+  "ai-ai-edited.png",
+  "ai-generated.png",
+  "ai-unknown.png",
+])
   copyFileSync(fileURLToPath(new URL(`public/${name}`, root)), target + name);

@@ -1,4 +1,6 @@
 import type { Child } from 'hono/jsx';
+import type { AiInvolvement } from '../storage/manifest-types.js';
+import { aiStatement } from './labels.js';
 
 export const SITE_NAME = 'Бібліотека Obscura';
 export const OBSCURA_URL = 'https://obscurawriter.com';
@@ -19,8 +21,22 @@ export interface LayoutProps {
 
 const WrittenIn = () => <a href={OBSCURA_URL}>Написано в Obscura</a>;
 
+/** The only files under /static/. */
+export const STATIC_NAMES = [
+  'site.css',
+  'favicon.svg',
+  'favicon-32.png',
+  'apple-touch-icon.png',
+  'ai-manual.png',
+  'ai-assisted.png',
+  'ai-ai-edited.png',
+  'ai-generated.png',
+  'ai-unknown.png',
+] as const;
+export type StaticName = (typeof STATIC_NAMES)[number];
+
 /** The files under /static/ and, for each, its version: the first 12 hex of its sha256. */
-export type AssetVersions = Readonly<Record<'site.css' | 'favicon.svg', string>>;
+export type AssetVersions = Readonly<Record<StaticName, string>>;
 
 let versions: AssetVersions | null = null;
 
@@ -34,6 +50,20 @@ export function setAssetVersions(v: AssetVersions): void {
 function asset(name: keyof AssetVersions): string {
   if (versions === null) throw new Error('static asset versions are not set');
   return `/static/${name}?v=${versions[name]}`;
+}
+
+const AI_ICONS: Readonly<Record<AiInvolvement, StaticName>> = {
+  manual: 'ai-manual.png',
+  assisted: 'ai-assisted.png',
+  ai_edited: 'ai-ai-edited.png',
+  generated: 'ai-generated.png',
+  unknown: 'ai-unknown.png',
+};
+
+/** The author's AI statement as an icon; the full text is its hover hint and its alt text. */
+export function AiIcon({ ai }: { ai: AiInvolvement }) {
+  const text = aiStatement(ai);
+  return <img class="ai-icon" src={asset(AI_ICONS[ai])} width="32" height="32" alt={text} title={text} />;
 }
 
 // Every value is passed as a JSX child or attribute, so hono/jsx escapes it: text from a
@@ -58,6 +88,8 @@ export function Layout({ title, description, og, noindex, children }: LayoutProp
         )}
         <link rel="stylesheet" href={asset('site.css')} />
         <link rel="icon" href={asset('favicon.svg')} type="image/svg+xml" />
+        <link rel="icon" href={asset('favicon-32.png')} type="image/png" sizes="32x32" />
+        <link rel="apple-touch-icon" href={asset('apple-touch-icon.png')} />
       </head>
       <body>
         <header class="site-header">
