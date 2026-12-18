@@ -254,10 +254,25 @@ select {
   border: 1px solid var(--border-color);
   border-radius: var(--rounded-panel);
   padding: var(--space-controls);
+  display: flex;
+  flex-direction: column;
 }
 
 .card > a {
   display: block;
+}
+
+/* Every catalogue cover fills the same 2:3 frame; another shape is cropped at the edges.
+   The book page keeps the whole cover. */
+.card .card-cover {
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+}
+
+/* Rating and AI icon sit on the card's bottom edge, level across a row of cards. */
+.card .card-marks {
+  margin-top: auto;
+  padding-top: var(--space-actions);
 }
 
 .card img,
@@ -355,6 +370,10 @@ select {
 
 .book-info h1 {
   margin-top: 0;
+}
+
+.book-text {
+  max-width: 42rem;
 }
 
 .actions {

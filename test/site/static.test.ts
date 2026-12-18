@@ -41,7 +41,7 @@ describe('GET /static/:name', () => {
   // committed bytes, computed once outside the code (sha256sum public/*). A change to a
   // static file changes this table and only this table.
   it.each([
-    ['site.css', '?v=a3b3b3533abb'],
+    ['site.css', '?v=f6254c2de182'],
     ['favicon.svg', '?v=16d6b254a92a'],
     ['favicon-32.png', '?v=cbf276310eda'],
     ['apple-touch-icon.png', '?v=0d8af4e4e479'],
@@ -60,7 +60,7 @@ describe('GET /static/:name', () => {
   it('pages link the stylesheet and the icons by the hash of their bytes', async () => {
     const html = await (await app.request('/about')).text();
     expect(html).toContain(
-      '<link rel="stylesheet" href="/static/site.css?v=a3b3b3533abb"/>' +
+      '<link rel="stylesheet" href="/static/site.css?v=f6254c2de182"/>' +
         '<link rel="icon" href="/static/favicon.svg?v=16d6b254a92a" type="image/svg+xml"/>' +
         '<link rel="icon" href="/static/favicon-32.png?v=cbf276310eda" type="image/png" sizes="32x32"/>' +
         '<link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v=0d8af4e4e479"/>',

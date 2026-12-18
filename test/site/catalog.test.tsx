@@ -234,7 +234,7 @@ describe('book cards', () => {
     const id = await publish(site, { title: 'Ніч', age_rating: '18+', ai_involvement: 'ai_edited' });
     const { html } = await get('/');
     expect(html).toContain(
-      '<p class="meta"><span class="badge">18+</span> <img class="ai-icon" src="/static/ai-ai-edited.png?v=333333333333" width="32" height="32" ' +
+      '<p class="meta card-marks"><span class="badge">18+</span> <img class="ai-icon" src="/static/ai-ai-edited.png?v=333333333333" width="32" height="32" ' +
         'alt="Участь ШІ (за словами автора): ШІ з правками людини" title="Участь ШІ (за словами автора): ШІ з правками людини"/></p>',
     );
     expect(html).toContain(`<h3 class="card-title"><a href="/books/${id}">Ніч</a></h3>`);

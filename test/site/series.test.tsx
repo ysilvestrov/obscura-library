@@ -161,7 +161,7 @@ describe('catalogue and series', () => {
   it('the cover links to the book page and stays out of the tab order', async () => {
     const id = await publish(site, { title: 'А' });
     expect((await get('/')).html).toContain(
-      `<a href="/books/${id}" tabindex="-1" aria-hidden="true"><img src="/covers/${COVER_SHA}.png" alt="" loading="lazy"/></a>`,
+      `<a href="/books/${id}" tabindex="-1" aria-hidden="true"><img class="card-cover" src="/covers/${COVER_SHA}.png" alt="" loading="lazy"/></a>`,
     );
   });
 
