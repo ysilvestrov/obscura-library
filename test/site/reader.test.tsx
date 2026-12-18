@@ -229,6 +229,14 @@ describe('book page', () => {
   it('the contents block is the #toc target', async () => {
     const id = await publishBook();
     const html = await (await site.app.request(`/books/${id}`)).text();
-    expect(html).toContain('<section class="prose" id="toc"><h2>Зміст</h2><ul class="toc">');
+    expect(html).toContain('<section class="book-text" id="toc"><h2>Зміст</h2><ul class="toc">');
+  });
+
+  it('the annotation and the contents sit in the info column, after the buttons', async () => {
+    const id = await publishBook();
+    const html = await (await site.app.request(`/books/${id}`)).text();
+    expect(html).toContain('PDF</a></p><section class="book-text"><h2>Анотація</h2><p>Коротка анотація.</p></section><section class="book-text" id="toc">');
+    expect(html).toContain('</ul></section></div></article></main>');
+    expect(html).not.toContain('class="prose"');
   });
 });

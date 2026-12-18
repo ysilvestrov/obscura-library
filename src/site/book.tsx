@@ -78,25 +78,27 @@ function BookView({ book }: { book: BookPage }) {
             <a class="button" href={read(1)}>Читати</a> <Download book={book} fmt="epub" />{' '}
             <Download book={book} fmt="pdf" />
           </p>
+          {/* The annotation and the contents share the info column's left edge (no centred
+              block under the cover); .book-text caps the line at 42rem. */}
+          <section class="book-text">
+            <h2>Анотація</h2>
+            {paragraphs.map((p) => (
+              <p>{p}</p>
+            ))}
+          </section>
+          <section class="book-text" id="toc">
+            <h2>Зміст</h2>
+            <ul class="toc">
+              {book.toc.map((e) => (
+                <>
+                  {e.partTitle === undefined ? null : <li class="toc-part">{e.partTitle}</li>}
+                  <li><a href={read(e.position)}>{e.title}</a></li>
+                </>
+              ))}
+            </ul>
+          </section>
         </div>
       </article>
-      <section class="prose">
-        <h2>Анотація</h2>
-        {paragraphs.map((p) => (
-          <p>{p}</p>
-        ))}
-      </section>
-      <section class="prose" id="toc">
-        <h2>Зміст</h2>
-        <ul class="toc">
-          {book.toc.map((e) => (
-            <>
-              {e.partTitle === undefined ? null : <li class="toc-part">{e.partTitle}</li>}
-              <li><a href={read(e.position)}>{e.title}</a></li>
-            </>
-          ))}
-        </ul>
-      </section>
     </>
   );
 }

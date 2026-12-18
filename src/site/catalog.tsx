@@ -69,7 +69,7 @@ export function Card({ book, inSeries = false }: { book: BookCard; inSeries?: bo
   return (
     <li class="card">
       <a href={url} tabindex={-1} aria-hidden="true">
-        <img src={book.coverUrl} alt="" loading="lazy" />
+        <img class="card-cover" src={book.coverUrl} alt="" loading="lazy" />
       </a>
       <h3 class="card-title"><a href={url}>{book.title}</a></h3>
       <p class="meta">
@@ -78,7 +78,7 @@ export function Card({ book, inSeries = false }: { book: BookCard; inSeries?: bo
         ))}
       </p>
       <SeriesLine book={book} inSeries={inSeries} />
-      <p class="meta"><span class="badge">{AGE_LABELS[book.ageRating]}</span> <AiIcon ai={book.aiInvolvement} /></p>
+      <p class="meta card-marks"><span class="badge">{AGE_LABELS[book.ageRating]}</span> <AiIcon ai={book.aiInvolvement} /></p>
     </li>
   );
 }
