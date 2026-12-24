@@ -4,9 +4,11 @@ import { HTTPException } from 'hono/http-exception';
 import type { Logger } from 'pino';
 import type { Config } from './config.js';
 import { registerPublishRoutes } from './publish/routes.js';
+import { createTokenCheck } from './publish/token.js';
 import { isCorePath } from './site/headers.js';
 import { registerSite } from './site/index.js';
 import { renderServerError } from './site/pages.js';
+import { registerStatsRoutes } from './stats/routes.js';
 import type { FileStore } from './storage/files.js';
 
 export interface AppDeps {
@@ -30,7 +32,9 @@ export function createApp(deps: AppDeps): Hono {
     return isCorePath(c.req.path) ? c.json({ error: 'internal' }, 500) : renderServerError(c);
   });
   app.get('/health', (c) => c.json({ status: 'ok', sha: deps.config.releaseSha }));
-  registerPublishRoutes(app, deps);
+  const checkToken = createTokenCheck(deps);
+  registerPublishRoutes(app, deps, checkToken);
+  registerStatsRoutes(app, deps, checkToken);
   registerSite(app, deps);
   return app;
 }

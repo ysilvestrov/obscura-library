@@ -1,5 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
-import type { IncomingMessage } from 'node:http';
+import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Context, Hono, MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -10,6 +9,7 @@ import type { FileStore } from '../storage/files.js';
 import { Mutex } from './lock.js';
 import { ManifestSchema, packageSha256 } from './manifest.js';
 import { RateLimit } from './rate-limit.js';
+import { rateLimited, type TokenCheck } from './token.js';
 import { fileKind } from './validate-files.js';
 
 export interface PublishDeps {
@@ -27,29 +27,17 @@ const FIELDS = ['epub', 'pdf', 'cover'] as const;
 type Issue = { path: PropertyKey[]; message: string };
 type Env = { Variables: { editionId: string } };
 
-const digest = (s: string) => createHash('sha256').update(s, 'utf8').digest();
 const sha256Hex = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
-
-function remoteAddress(c: Context): string | null {
-  const incoming = (c.env as { incoming?: IncomingMessage } | undefined)?.incoming;
-  return c.req.header('cf-connecting-ip') ?? incoming?.socket?.remoteAddress ?? null;
-}
-
-function rateLimited(c: Context, window: RateLimit) {
-  c.header('Retry-After', String(window.retryAfterSeconds()));
-  return c.json({ error: 'rate_limited' }, 429);
-}
 
 function manifestError(c: Context, issues: Issue[]) {
   return c.json({ error: 'manifest', issues }, 400);
 }
 
-export function registerPublishRoutes(app: Hono, deps: PublishDeps): void {
-  // Two windows, so a stranger with a bad token cannot lock the publisher out.
-  const failedAuth = new RateLimit(10, 60_000, deps.now);
+export function registerPublishRoutes(app: Hono, deps: PublishDeps, checkToken: TokenCheck): void {
+  // Requests with the right token; failed ones have the window of checkToken, so a stranger with
+  // a bad token cannot lock the publisher out.
   const authenticated = new RateLimit(10, 60_000, deps.now);
   const mutex = new Mutex();
-  const expected = digest(`Bearer ${deps.config.publishToken}`);
   const baseUrl = deps.config.publicBaseUrl.replace(/\/+$/, '');
 
   // Removing unreferenced files is housekeeping: after a commit its failure is logged,
@@ -65,12 +53,8 @@ export function registerPublishRoutes(app: Hono, deps: PublishDeps): void {
   // Token (constant time) → the window for its outcome → edition_id, before any byte
   // of the body is read.
   const guard: MiddlewareHandler<Env> = async (c, next) => {
-    const given = digest(c.req.header('authorization') ?? '');
-    if (!timingSafeEqual(given, expected)) {
-      deps.log.warn({ event: 'publish_auth_failed', ip: remoteAddress(c) });
-      if (!failedAuth.hit()) return rateLimited(c, failedAuth);
-      return c.json({ error: 'unauthorized' }, 401);
-    }
+    const refused = checkToken(c);
+    if (refused !== null) return refused;
     if (!authenticated.hit()) return rateLimited(c, authenticated);
     const id = c.req.param('id')?.toLowerCase() ?? '';
     if (!UUID.test(id)) return c.json({ error: 'edition_id' }, 400);

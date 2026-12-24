@@ -4,6 +4,7 @@ import { AGE_LABELS } from './labels.js';
 import { AiIcon, Layout } from './layout.js';
 import { renderNotFound, renderPage } from './pages.js';
 import { type BookPage, getBook } from './queries.js';
+import { carriedLabels, type CountVisit, hasLabels } from './visit.js';
 
 // The shape of an edition_id in any letter case; anything else is 404 without a redirect, so
 // a decoded path parameter never reaches the Location header.
@@ -12,13 +13,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * The check every /books/{edition_id}… route makes before touching the database: null when
  * the id is a lower-case UUID; the HTML 404 when it is not a UUID; a 301 to
- * `/books/<lower-case id><rest>` when it is one in another case. `rest` must already be
- * validated by the caller (it goes into Location as given).
+ * `/books/<lower-case id><rest>` when it is one in another case, with the labels of a post and
+ * nothing else of the query. `rest` must already be validated by the caller (it goes into
+ * Location as given).
  */
 export function editionIdGate(c: Context, id: string, rest: string): Response | Promise<Response> | null {
   if (!UUID.test(id)) return renderNotFound(c);
   const lower = id.toLowerCase();
-  return lower === id ? null : c.redirect(`/books/${lower}${rest}`, 301);
+  return lower === id ? null : c.redirect(`/books/${lower}${rest}${carriedLabels(c)}`, 301);
 }
 
 const DESCRIPTION_LIMIT = 200;
@@ -37,14 +39,14 @@ export function excerpt(text: string): string {
   return `${cut.trimEnd()}…`;
 }
 
-function Download({ book, fmt }: { book: BookPage; fmt: 'epub' | 'pdf' }) {
-  const href =
-    book.ageRating === '0+' ? `/files/${book[fmt].sha}.${fmt}` : `/books/${book.editionId}/download/${fmt}`;
-  return <a href={href}>{fmt.toUpperCase()}</a>;
+// Every rating goes through the server: Cloudflare answers a cached /files/ PDF by itself, and
+// such a download would not be counted (STATS-001).
+function Download({ book, fmt, labels }: { book: BookPage; fmt: 'epub' | 'pdf'; labels: string }) {
+  return <a href={`/books/${book.editionId}/download/${fmt}${labels}`}>{fmt.toUpperCase()}</a>;
 }
 
-function BookView({ book }: { book: BookPage }) {
-  const read = (n: number) => `/books/${book.editionId}/read/${n}`;
+function BookView({ book, labels }: { book: BookPage; labels: string }) {
+  const read = (n: number) => `/books/${book.editionId}/read/${n}${labels}`;
   const paragraphs = book.annotation
     .split('\n')
     .map((p) => p.trim())
@@ -75,8 +77,8 @@ function BookView({ book }: { book: BookPage }) {
           <p class="meta"><span class="badge">{AGE_LABELS[book.ageRating]}</span> <AiIcon ai={book.aiInvolvement} /></p>
           <p class="meta">{`Слів: ${book.wordCount}`}</p>
           <p class="actions">
-            <a class="button" href={read(1)}>Читати</a> <Download book={book} fmt="epub" />{' '}
-            <Download book={book} fmt="pdf" />
+            <a class="button" href={read(1)}>Читати</a> <Download book={book} fmt="epub" labels={labels} />{' '}
+            <Download book={book} fmt="pdf" labels={labels} />
           </p>
           {/* The annotation and the contents share the info column's left edge (no centred
               block under the cover); .book-text caps the line at 42rem. */}
@@ -103,12 +105,12 @@ function BookView({ book }: { book: BookPage }) {
   );
 }
 
-export function registerBook(app: Hono, db: DatabaseSync, publicBaseUrl: string): void {
+export function registerBook(app: Hono, db: DatabaseSync, publicBaseUrl: string, count: CountVisit): void {
   const base = publicBaseUrl.replace(/\/+$/, '');
 
   // Open to everyone for every rating: the cover, the annotation and the rating label show;
   // reading and downloading a 16+ or 18+ book go through the age gate.
-  app.get('/books/:id', (c) => {
+  app.get('/books/:id', async (c) => {
     const id = c.req.param('id');
     const canonical = editionIdGate(c, id, '');
     if (canonical !== null) return canonical;
@@ -116,15 +118,19 @@ export function registerBook(app: Hono, db: DatabaseSync, publicBaseUrl: string)
     if (book === null) return renderNotFound(c);
     // A blank annotation gives no description at all rather than an empty one.
     const description = excerpt(book.annotation);
-    return renderPage(
+    const url = `${base}/books/${book.editionId}`;
+    const page = await renderPage(
       c,
       <Layout
         title={book.title}
+        canonical={hasLabels(c) ? url : undefined}
         description={description === '' ? undefined : description}
-        og={{ type: 'book', url: `${base}/books/${book.editionId}`, image: `${base}${book.coverUrl}` }}
+        og={{ type: 'book', url, image: `${base}${book.coverUrl}` }}
       >
-        <BookView book={book} />
+        <BookView book={book} labels={carriedLabels(c)} />
       </Layout>,
     );
+    count(c, 'book', book.editionId);
+    return page;
   });
 }

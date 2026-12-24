@@ -36,8 +36,9 @@ describe('openDb', () => {
     expect(plain(db.prepare('select version from schema_migrations order by version').all())).toEqual([
       { version: 1 },
       { version: 2 },
+      { version: 3 },
     ]);
-    expect(SCHEMA_VERSION).toBe(2);
+    expect(SCHEMA_VERSION).toBe(3);
   });
 
   it('uses WAL, foreign keys and a 5 s busy timeout', () => {
@@ -57,6 +58,23 @@ describe('openDb', () => {
       .all()
       .map((r) => r.name);
     expect(names).toEqual(['authors', 'book_authors', 'book_genres', 'books', 'search', 'sections']);
+  });
+
+  it('adds the counters to a database of the previous release and keeps its books', () => {
+    const first = openDb(file);
+    first
+      .prepare(
+        `insert into books (edition_id, title, language, annotation, age_rating, ai_involvement,
+           cover_sha, cover_ext, epub_sha, pdf_sha, word_count, published_at, updated_at, package_sha256)
+         values ('e1', 'T', 'uk', '', '0+', 'manual', 'c', 'jpg', 'e', 'p', 0, 'x', 'x', 'k')`,
+      )
+      .run();
+    first.exec('drop table daily_counts; delete from schema_migrations where version = 3');
+    first.close();
+
+    const db = openTracked(file);
+    expect(plain(db.prepare('select edition_id from books').all())).toEqual([{ edition_id: 'e1' }]);
+    expect(plain(db.prepare('select n from daily_counts').all())).toEqual([]);
   });
 
   it('does not add migration rows when reopened', () => {

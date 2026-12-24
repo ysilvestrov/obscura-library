@@ -14,6 +14,7 @@ import { type AssetVersions, STATIC_NAMES, type StaticName, setAssetVersions } f
 import { AboutPage, renderNotFound, renderPage } from './pages.js';
 import { registerReader } from './reader.js';
 import { registerSeries } from './series.js';
+import { createCountVisit } from './visit.js';
 
 // Compiled, this module is dist/site/index.js and the build copies public/ to dist/public,
 // so the static files sit one directory up. Tests pass the repository's public/ instead.
@@ -75,11 +76,12 @@ export function registerSite(app: Hono, deps: AppDeps): void {
 
   app.get('/about', (c) => renderPage(c, AboutPage({ contactEmail: deps.config.contactEmail })));
 
+  const count = createCountVisit(deps);
   registerCatalog(app, deps.db);
   registerSeries(app, deps.db);
-  registerBook(app, deps.db, deps.config.publicBaseUrl);
-  registerFiles(app, deps.db, deps.files, deps.config.ageSecret);
-  registerReader(app, deps.db, deps.config.ageSecret);
+  registerBook(app, deps.db, deps.config.publicBaseUrl, count);
+  registerFiles(app, deps.db, deps.files, deps.config.ageSecret, count);
+  registerReader(app, deps.db, deps.config.ageSecret, deps.config.publicBaseUrl, count);
   registerAge(app, deps.config.ageSecret, deps.config.publicBaseUrl);
   registerDiscovery(app, deps.db, deps.config.publicBaseUrl);
 

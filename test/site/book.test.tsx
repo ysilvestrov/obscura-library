@@ -129,11 +129,11 @@ describe('GET /books/:id', () => {
     expect((await get(`/books/${id}`)).html).not.toContain('Серія:');
   });
 
-  it('a 0+ book links its files directly', async () => {
+  it('a 0+ book links its downloads through the server', async () => {
     const id = await publish(site, { age_rating: '0+' });
     const { html } = await get(`/books/${id}`);
-    expect(html).toContain(`<a href="/files/${EPUB_SHA}.epub">EPUB</a>`);
-    expect(html).toContain(`<a href="/files/${PDF_SHA}.pdf">PDF</a>`);
+    expect(html).toContain(`<a href="/books/${id}/download/epub">EPUB</a>`);
+    expect(html).toContain(`<a href="/books/${id}/download/pdf">PDF</a>`);
   });
 
   it('an 18+ book links the gated downloads and never /files/', async () => {

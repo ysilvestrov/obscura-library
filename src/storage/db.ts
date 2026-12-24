@@ -83,13 +83,34 @@ const MIGRATIONS: readonly { version: number; sql: string }[] = [
       );
     `,
   },
+  {
+    // STATS-001: totals only, nothing about a reader. No foreign key: replacing a book deletes
+    // and inserts its rows, and the counters of a book taken down stay.
+    version: 3,
+    sql: `
+      create table daily_counts (
+        day text not null,
+        edition_id text not null,
+        event text not null,
+        section integer not null,
+        via text not null,
+        source text not null,
+        campaign text not null,
+        n integer not null,
+        primary key (day, edition_id, event, section, via, source, campaign)
+      ) without rowid;
+    `,
+  },
 ];
 
 export const SCHEMA_VERSION: number = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
 
+/** How long a write waits for another process that holds the database. */
+export const BUSY_TIMEOUT_MS = 5000;
+
 export function openDb(path: string): DatabaseSync {
   const db = new DatabaseSync(path);
-  db.exec('pragma busy_timeout = 5000');
+  db.exec(`pragma busy_timeout = ${BUSY_TIMEOUT_MS}`);
   db.exec('pragma journal_mode = wal');
   db.exec('pragma foreign_keys = on');
   db.exec('create table if not exists schema_migrations (version integer primary key, applied_at text)');

@@ -6,6 +6,7 @@ import { editionIdGate } from './book.js';
 import { Layout } from './layout.js';
 import { renderNotFound, renderPage } from './pages.js';
 import { type BookPage, getBook, getSection, type ReaderSection, sectionCount } from './queries.js';
+import { carriedLabels, type CountVisit, hasLabels } from './visit.js';
 
 // A section number as written in a link: a positive integer with no sign, leading zero,
 // exponent or fraction.
@@ -17,13 +18,21 @@ function Run({ run }: { run: ManifestRun }) {
   return <>{run.bold ? <strong>{inner}</strong> : inner}</>;
 }
 
-function ReaderView({ book, section, n, count }: { book: BookPage; section: ReaderSection; n: number; count: number }) {
-  const read = (k: number) => `/books/${book.editionId}/read/${k}`;
+interface ReaderViewProps {
+  book: BookPage;
+  section: ReaderSection;
+  n: number;
+  count: number;
+  labels: string;
+}
+
+function ReaderView({ book, section, n, count, labels }: ReaderViewProps) {
+  const read = (k: number) => `/books/${book.editionId}/read/${k}${labels}`;
   return (
     <>
       <article class="reader">
         <p class="meta">
-          <a href={`/books/${book.editionId}`}>{book.title}</a>
+          <a href={`/books/${book.editionId}${labels}`}>{book.title}</a>
         </p>
         {section.partTitle === undefined ? null : <p class="part">{section.partTitle}</p>}
         <h1>{section.title}</h1>
@@ -37,17 +46,25 @@ function ReaderView({ book, section, n, count }: { book: BookPage; section: Read
       </article>
       <nav class="reader-nav" aria-label="Розділи книжки">
         {n > 1 ? <a href={read(n - 1)}>← Попередній</a> : null}
-        <a href={`/books/${book.editionId}#toc`}>Зміст</a>
+        <a href={`/books/${book.editionId}${labels}#toc`}>Зміст</a>
         {n < count ? <a href={read(n + 1)}>Наступний →</a> : null}
       </nav>
     </>
   );
 }
 
-export function registerReader(app: Hono, db: DatabaseSync, ageSecret: string): void {
+export function registerReader(
+  app: Hono,
+  db: DatabaseSync,
+  ageSecret: string,
+  publicBaseUrl: string,
+  countVisit: CountVisit,
+): void {
+  const base = publicBaseUrl.replace(/\/+$/, '');
+
   // An unknown book is 404; a 16+ or 18+ book goes through the age gate before anything else
   // is shown, then a section number outside 1..count is 404.
-  app.get('/books/:id/read/:n', (c) => {
+  app.get('/books/:id/read/:n', async (c) => {
     const id = c.req.param('id');
     const raw = c.req.param('n');
     // An id in another case is redirected only with a well-formed n, so a decoded n never
@@ -66,11 +83,17 @@ export function registerReader(app: Hono, db: DatabaseSync, ageSecret: string): 
     if (n < 1 || n > count) return renderNotFound(c);
     const section = getSection(db, book.editionId, n);
     if (section === null) return renderNotFound(c);
-    return renderPage(
+    const page = await renderPage(
       c,
-      <Layout title={`${section.title} — ${book.title}`} noindex={book.ageRating !== '0+'}>
-        <ReaderView book={book} section={section} n={n} count={count} />
+      <Layout
+        title={`${section.title} — ${book.title}`}
+        noindex={book.ageRating !== '0+'}
+        canonical={hasLabels(c) ? `${base}/books/${book.editionId}/read/${n}` : undefined}
+      >
+        <ReaderView book={book} section={section} n={n} count={count} labels={carriedLabels(c)} />
       </Layout>,
     );
+    countVisit(c, 'chapter', book.editionId, n);
+    return page;
   });
 }
