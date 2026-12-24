@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import type { AppDeps } from '../app.js';
 import { addCount, type CountEvent, isCounted } from '../stats/count.js';
 import { labelQuery, readOrigin } from '../stats/source.js';
+import { BUSY_TIMEOUT_MS } from '../storage/db.js';
 
 // STATS-001 on the site: counting an opening once its answer is ready, and carrying the label
 // of a post through the links of one book. No cookie takes part.
@@ -22,7 +23,9 @@ export type CountVisit = (c: Context, event: CountEvent, editionId: string, sect
 
 /**
  * Counts a reader's opening. It is called with the answer already made, and a counter that
- * cannot be written is only logged: statistics never cost a reader the page.
+ * cannot be written is only logged: statistics never cost a reader the page. SQLite waits
+ * synchronously, so a database locked by another process would stop the whole site for the
+ * wait; a counter does not wait at all.
  */
 export function createCountVisit({ db, log, now, config }: Pick<AppDeps, 'db' | 'log' | 'now' | 'config'>): CountVisit {
   const siteOrigin = new URL(config.publicBaseUrl).origin;
@@ -30,7 +33,12 @@ export function createCountVisit({ db, log, now, config }: Pick<AppDeps, 'db' | 
     try {
       if (!isCounted(c.req.method, (name) => c.req.header(name))) return;
       const origin = readOrigin(labels(c), c.req.header('referer'), siteOrigin);
-      addCount(db, now().toISOString().slice(0, 10), editionId, event, section, origin);
+      db.exec('pragma busy_timeout = 0');
+      try {
+        addCount(db, now().toISOString().slice(0, 10), editionId, event, section, origin);
+      } finally {
+        db.exec(`pragma busy_timeout = ${BUSY_TIMEOUT_MS}`);
+      }
     } catch (err) {
       log.error({ event: 'count_failed', error: err instanceof Error ? err.message : String(err) });
     }

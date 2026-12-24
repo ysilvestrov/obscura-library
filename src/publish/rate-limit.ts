@@ -1,5 +1,5 @@
-// Fixed-window counter for the publish endpoint, one per process (a single
-// publisher). The routes keep two: failed token checks, and authenticated requests.
+// Fixed-window counter for the /api/ routes, one per process (a single publisher). There are
+// three: failed token checks, publishing requests and statistics reads.
 export class RateLimit {
   private windowStart = Number.NEGATIVE_INFINITY;
   private count = 0;

@@ -105,9 +105,12 @@ const MIGRATIONS: readonly { version: number; sql: string }[] = [
 
 export const SCHEMA_VERSION: number = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
 
+/** How long a write waits for another process that holds the database. */
+export const BUSY_TIMEOUT_MS = 5000;
+
 export function openDb(path: string): DatabaseSync {
   const db = new DatabaseSync(path);
-  db.exec('pragma busy_timeout = 5000');
+  db.exec(`pragma busy_timeout = ${BUSY_TIMEOUT_MS}`);
   db.exec('pragma journal_mode = wal');
   db.exec('pragma foreign_keys = on');
   db.exec('create table if not exists schema_migrations (version integer primary key, applied_at text)');

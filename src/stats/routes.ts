@@ -34,7 +34,7 @@ export function registerStatsRoutes(
   const range = (c: Context) => {
     const since = countingSince(db);
     const to = c.req.query('to') ?? now().toISOString().slice(0, 10);
-    const from = c.req.query('from') ?? (since < to ? since : to);
+    const from = c.req.query('from') ?? since;
     return isDay(from) && isDay(to) && from <= to ? { since, from, to } : null;
   };
 

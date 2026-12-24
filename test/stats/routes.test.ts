@@ -71,6 +71,13 @@ describe('GET /api/stats', () => {
     });
   });
 
+  it('orders books with equal sums by edition id', async () => {
+    await publish(site, {}, {}, B);
+    await publish(site, {}, {}, A);
+    const { json } = await get('/api/stats');
+    expect(json.books.map((b: { edition_id: string }) => b.edition_id)).toEqual([A, B]);
+  });
+
   it('an empty library is all zeros', async () => {
     expect((await get('/api/stats')).json).toMatchObject({
       totals: ZERO,
@@ -95,9 +102,9 @@ describe('GET /api/stats', () => {
   it('gives the 100 largest sources and says how many are left out', async () => {
     seed(...Array.from({ length: 103 }, (_, i): Row => ['2026-12-21', A, 'book', 0, 'utm', `s${i}`, '', i + 1]));
     const { json } = await get('/api/stats');
-    expect(json.sources).toHaveLength(100);
-    expect(json.sources[0]).toMatchObject({ source: 's102', book: 103 });
-    expect(json.sources[99]).toMatchObject({ source: 's3', book: 4 });
+    expect(json.sources).toEqual(
+      Array.from({ length: 100 }, (_, k) => ({ via: 'utm', source: `s${102 - k}`, campaign: '', ...ZERO, book: 103 - k })),
+    );
     expect(json.sources_omitted).toBe(3);
   });
 });
@@ -161,6 +168,7 @@ describe('the range', () => {
     ['a day that does not exist', 'from=2026-02-30'],
     ['an empty value', 'to='],
     ['from after to', 'from=2026-12-23&to=2026-12-22'],
+    ['an end before the first counting day', 'to=2026-12-19'],
   ])('%s is 400', async (_name, query) => {
     expect(await get(`/api/stats?${query}`)).toMatchObject({ status: 400, json: { error: 'range' } });
     expect(await get(`/api/stats/${A}?${query}`)).toMatchObject({ status: 400, json: { error: 'range' } });

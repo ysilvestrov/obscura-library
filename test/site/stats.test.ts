@@ -1,6 +1,12 @@
 import fs from 'node:fs';
+import path from 'node:path';
+import { Hono } from 'hono';
+import pino from 'pino';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { siteApp } from './app.js';
+import { loadConfig } from '../../src/config.js';
+import { createCountVisit } from '../../src/site/visit.js';
+import { openDb } from '../../src/storage/db.js';
+import { ENV, siteApp } from './app.js';
 import { COOKIE_18, EPUB, publish, republish, sha, type Site, unpublish } from './fixtures.js';
 
 let site: Site;
@@ -46,12 +52,18 @@ describe('what is counted', () => {
     ]);
   });
 
-  it('is kept under the UTC day and the edition id', async () => {
+  it('keeps the UTC day, the book and the site a reader came from, and nothing about the reader', async () => {
     const id = await publish(site, {});
-    await open(`/books/${id}`);
-    expect({ ...site.db.prepare('select day, edition_id from daily_counts').get() }).toEqual({
+    await open(`/books/${id}`, { 'cf-connecting-ip': '203.0.113.7', referer: 'https://example.com/secret?q=1' });
+    expect({ ...site.db.prepare('select * from daily_counts').get() }).toEqual({
       day: '1970-01-01',
       edition_id: id,
+      event: 'book',
+      section: 0,
+      via: 'ref',
+      source: 'example.com',
+      campaign: '',
+      n: 1,
     });
   });
 
@@ -105,6 +117,34 @@ describe('what is counted', () => {
   });
 });
 
+describe('a database another process has locked', () => {
+  it('is not waited for, and other writes keep their 5 s wait', async () => {
+    // In the site's own temporary directory, which close() removes.
+    const file = path.join(path.dirname(site.files.path(sha(EPUB), 'epub')), '..', 'lock.db');
+    const db = openDb(file);
+    const other = openDb(file);
+    const lines: string[] = [];
+    const log = pino({ base: null, timestamp: false }, { write: (s: string) => void lines.push(s.trim()) });
+    const count = createCountVisit({ db, log, now: () => new Date(0), config: loadConfig({ ...ENV, DATA_DIR: '.' }) });
+    const app = new Hono().get('/', (c) => {
+      count(c, 'book', 'e');
+      return c.text('page');
+    });
+    other.exec('begin immediate');
+    const started = performance.now();
+    const res = await app.request('/', { headers: { 'user-agent': CHROME } });
+    const elapsed = performance.now() - started;
+    other.exec('rollback');
+    const timeout = { ...db.prepare('pragma busy_timeout').get() };
+    db.close();
+    other.close();
+    expect(await res.text()).toBe('page');
+    expect(lines).toEqual(['{"level":50,"event":"count_failed","error":"database is locked"}']);
+    expect(elapsed).toBeLessThan(2500);
+    expect(timeout).toEqual({ timeout: 5000 });
+  });
+});
+
 describe('where a reader came from', () => {
   it('tells a labelled link, another site and this site apart', async () => {
     const id = await publish(site, {});
@@ -150,6 +190,12 @@ describe('labels in links', () => {
       `/books/${id}${HTML_LABELS}#toc`,
       `/books/${id}/read/2${HTML_LABELS}`,
     ]);
+  });
+
+  it('the last chapter carries them to the previous one', async () => {
+    const id = await publish(site, { age_rating: '0+', parts: TWO });
+    const { body } = await open(`/books/${id}/read/2${LABELS}`);
+    expect(body).toContain(`<a href="/books/${id}/read/1${HTML_LABELS}">← Попередній</a>`);
   });
 
   it('a label that is not kept is not carried', async () => {
