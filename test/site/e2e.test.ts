@@ -90,8 +90,8 @@ describe('end to end: three published books', () => {
     );
 
     // 2. Every site link on the catalogue, the series list and the three book pages is a 200,
-    //    except the gated reader and download links of the 16+ and 18+ books, which are 302s
-    //    to /age.
+    //    except the downloads of the 0+ book, which are 302s to its files, and the gated reader
+    //    and download links of the 16+ and 18+ books, which are 302s to /age.
     const pages = ['/', '/series', `/books/${open}`, `/books/${teen}`, `/books/${adult}`];
     const hrefs = [...new Set((await Promise.all(pages.map(html))).flatMap(links))];
     const outcomes = await Promise.all(hrefs.map(async (p) => [p, await get(p)] as const));
@@ -99,6 +99,8 @@ describe('end to end: three published books', () => {
       outcomes.filter(([, r]) => r.status !== 200).map(([p, r]) => [p, `${r.status} ${r.location}`]),
     );
     expect(notOk).toEqual({
+      [`/books/${open}/download/epub`]: `302 /files/${sha(OPEN_EPUB)}.epub`,
+      [`/books/${open}/download/pdf`]: `302 /files/${sha(PDF)}.pdf`,
       [`/books/${teen}/read/1`]: `302 /age?next=%2Fbooks%2F${teen}%2Fread%2F1`,
       [`/books/${teen}/read/2`]: `302 /age?next=%2Fbooks%2F${teen}%2Fread%2F2`,
       [`/books/${teen}/download/epub`]: `302 /age?next=%2Fbooks%2F${teen}%2Fdownload%2Fepub`,
@@ -118,6 +120,8 @@ describe('end to end: three published books', () => {
       '/authors/marta-koval',
       '/authors/olena-shcherban',
       `/books/${open}`,
+      `/books/${open}/download/epub`,
+      `/books/${open}/download/pdf`,
       `/books/${open}/read/1`,
       `/books/${open}/read/2`,
       `/books/${open}/read/3`,
@@ -132,8 +136,6 @@ describe('end to end: three published books', () => {
       `/books/${adult}/download/pdf`,
       `/books/${adult}/read/1`,
       `/covers/${COVER_SHA}.png`,
-      `/files/${sha(PDF)}.pdf`,
-      `/files/${sha(OPEN_EPUB)}.epub`,
       '/genres/love_contemporary',
       '/genres/sf_fantasy',
       '/genres/thriller',

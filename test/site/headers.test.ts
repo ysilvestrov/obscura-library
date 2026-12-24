@@ -6,7 +6,7 @@ import { EPUB, publish, sha } from './fixtures.js';
 const EXACT_CSP =
   "default-src 'self'; img-src 'self'; style-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const PRIVACY_HTML =
-  '<p>Сайт використовує один cookie — лише щоб запам&#39;ятати підтвердження віку. Аналітики немає, даних читачів не збираємо.</p>';
+  '<p>Сайт використовує один cookie — лише щоб запам&#39;ятати підтвердження віку. Ми рахуємо, скільки разів за день відкрили книжку чи главу й натиснули завантаження, і звідки прийшли: за міткою в посиланні або назвою сайту. Зберігаємо лише загальні числа, без IP-адрес, даних про пристрій і історії окремих читачів.</p>';
 
 const { app, lines, close } = siteApp();
 app.get('/boom', () => {

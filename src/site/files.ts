@@ -9,6 +9,7 @@ import { editionIdGate } from './book.js';
 import { transliterate } from '../storage/slug.js';
 import { renderNotFound } from './pages.js';
 import { fileOwner, getBook, hasCover } from './queries.js';
+import type { CountVisit } from './visit.js';
 
 const TYPES: Record<FileExt, string> = {
   epub: 'application/epub+zip',
@@ -102,7 +103,24 @@ async function sendFile(c: Context, file: string, ext: FileExt, headers: Record<
   return new Response(opened.stream() as unknown as ConstructorParameters<typeof Response>[0], init(opened.size));
 }
 
-export function registerFiles(app: Hono, db: DatabaseSync, files: FileStore, ageSecret: string): void {
+// Whether the disk has the file; any error other than its absence stays a 500.
+async function isOnDisk(file: string): Promise<boolean> {
+  try {
+    await stat(file);
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw err;
+  }
+}
+
+export function registerFiles(
+  app: Hono,
+  db: DatabaseSync,
+  files: FileStore,
+  ageSecret: string,
+  count: CountVisit,
+): void {
   // Covers are open to everyone, for every rating, but only covers some book has.
   app.get('/covers/:name', async (c) => {
     const m = COVER_NAME.exec(c.req.param('name'));
@@ -128,8 +146,9 @@ export function registerFiles(app: Hono, db: DatabaseSync, files: FileStore, age
     });
   });
 
-  // A 0+ book goes to its public /files/ URL; a 16+ or 18+ book is served here, behind the
-  // age gate, and never cached.
+  // The one address the site links downloads by, so each is counted here (STATS-001). A 0+ book
+  // goes on to its public /files/ URL, which Cloudflare may answer; the redirect itself is never
+  // cached. A 16+ or 18+ book is served here, behind the age gate, and never cached.
   app.get('/books/:id/download/:fmt', async (c) => {
     const fmt = c.req.param('fmt');
     if (fmt !== 'epub' && fmt !== 'pdf') return renderNotFound(c);
@@ -139,12 +158,19 @@ export function registerFiles(app: Hono, db: DatabaseSync, files: FileStore, age
     const book = getBook(db, id);
     if (book === null) return renderNotFound(c);
     const sha = book[fmt].sha;
-    if (book.ageRating === '0+') return c.redirect(`/files/${sha}.${fmt}`, 302);
+    if (book.ageRating === '0+') {
+      if (!(await isOnDisk(files.path(sha, fmt)))) return renderNotFound(c);
+      count(c, fmt, book.editionId);
+      c.header('Cache-Control', GATED_CACHE);
+      return c.redirect(`/files/${sha}.${fmt}`, 302);
+    }
     const gate = requireAge(c, book.ageRating, ageSecret);
     if (gate !== null) return gate;
-    return sendFile(c, files.path(sha, fmt), fmt, {
+    const file = await sendFile(c, files.path(sha, fmt), fmt, {
       'Cache-Control': GATED_CACHE,
       'Content-Disposition': contentDisposition(book.title, fmt),
     });
+    if (file.status === 200) count(c, fmt, book.editionId);
+    return file;
   });
 }

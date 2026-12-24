@@ -16,6 +16,8 @@ export interface LayoutProps {
   description?: string;
   og?: OpenGraph;
   noindex?: boolean;
+  /** The page's own address, given when it was opened with the labels of a post. */
+  canonical?: string | undefined;
   children?: Child;
 }
 
@@ -68,7 +70,7 @@ export function AiIcon({ ai }: { ai: AiInvolvement }) {
 
 // Every value is passed as a JSX child or attribute, so hono/jsx escapes it: text from a
 // manifest never becomes markup.
-export function Layout({ title, description, og, noindex, children }: LayoutProps) {
+export function Layout({ title, description, og, noindex, canonical, children }: LayoutProps) {
   return (
     <html lang="uk">
       <head>
@@ -77,6 +79,7 @@ export function Layout({ title, description, og, noindex, children }: LayoutProp
         <title>{`${title} — ${SITE_NAME}`}</title>
         {description === undefined ? null : <meta name="description" content={description} />}
         {noindex ? <meta name="robots" content="noindex" /> : null}
+        {canonical === undefined ? null : <link rel="canonical" href={canonical} />}
         {og === undefined ? null : (
           <>
             <meta property="og:title" content={title} />
