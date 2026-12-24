@@ -83,6 +83,24 @@ const MIGRATIONS: readonly { version: number; sql: string }[] = [
       );
     `,
   },
+  {
+    // STATS-001: totals only, nothing about a reader. No foreign key: replacing a book deletes
+    // and inserts its rows, and the counters of a book taken down stay.
+    version: 3,
+    sql: `
+      create table daily_counts (
+        day text not null,
+        edition_id text not null,
+        event text not null,
+        section integer not null,
+        via text not null,
+        source text not null,
+        campaign text not null,
+        n integer not null,
+        primary key (day, edition_id, event, section, via, source, campaign)
+      ) without rowid;
+    `,
+  },
 ];
 
 export const SCHEMA_VERSION: number = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
